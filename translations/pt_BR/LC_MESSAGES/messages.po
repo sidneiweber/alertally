@@ -1157,3 +1157,85 @@ msgid "in %(num)d day"
 msgid_plural "in %(num)d days"
 msgstr[0] "em %(num)d dia"
 msgstr[1] "em %(num)d dias"
+
+msgid "Alert history"
+msgstr "Histórico de alertas"
+
+msgid "All"
+msgstr "Todos"
+
+msgid "Any time"
+msgstr "Qualquer data"
+
+msgid "Clear"
+msgstr "Limpar"
+
+#, python-format
+msgid "Closed by %(name)s: %(time)s"
+msgstr "Fechado por %(name)s: %(time)s"
+
+#, python-format
+msgid "Closed: %(time)s"
+msgstr "Fechado: %(time)s"
+
+msgid "Could not confirm your session. Reload the page and try again."
+msgstr "Não foi possível confirmar sua sessão. Recarregue a página e tente de novo."
+
+#, python-format
+msgid "Duration: %(time)s"
+msgstr "Duração: %(time)s"
+
+msgid "Filter"
+msgstr "Filtrar"
+
+msgid "Last update: {time}."
+msgstr "Última atualização: {time}."
+
+msgid "Name, summary or label=value"
+msgstr "Nome, resumo ou label=valor"
+
+msgid "Next"
+msgstr "Próxima"
+
+msgid "Opened in"
+msgstr "Aberto em"
+
+#, python-format
+msgid "Opened: %(time)s"
+msgstr "Aberto: %(time)s"
+
+#, python-format
+msgid "Page %(page)d of %(pages)d"
+msgstr "Página %(page)d de %(pages)d"
+
+msgid "Pages"
+msgstr "Páginas"
+
+msgid "Previous"
+msgstr "Anterior"
+
+#, python-format
+msgid "Recovered: %(time)s"
+msgstr "Recuperado: %(time)s"
+
+msgid "Reload the page"
+msgstr "Recarregar a página"
+
+msgid "Service"
+msgstr "Serviço"
+
+msgid "Show more"
+msgstr "Mostrar mais"
+
+#, python-format
+msgid "Showing %(shown)d of %(total)d active alerts, most severe first."
+msgstr "Mostrando %(shown)d de %(total)d alertas ativos, os mais graves primeiro."
+
+msgid "Source"
+msgstr "Origem"
+
+msgid "The alerts could not be loaded."
+msgstr "Não foi possível carregar os alertas."
+
+msgid "This list may be out of date."
+msgstr "Esta lista pode estar desatualizada."

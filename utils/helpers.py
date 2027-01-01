@@ -28,6 +28,9 @@ def create_indexes():
         # Índice para incident_id (usado em updates e deletes)
         alerts.create_index("incident_id", unique=True)
 
+        # Histórico de alertas (/history)
+        alerts.create_index([("opened_at", -1), ("_id", -1)])
+
         # Índice para queries de relatório
         alerts.create_index([("update_at", -1), ("name", 1), ("summary", 1)])
 

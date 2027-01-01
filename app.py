@@ -17,6 +17,7 @@ from routes.alerts import alerts_bp
 from routes.auth import auth_bp
 from routes.catalog import catalog_bp
 from routes.events import events_bp
+from routes.history import history_bp
 from routes.incidents import incidents_bp
 from routes.main import main_bp
 from routes.maintenance import maintenance_bp
@@ -104,6 +105,7 @@ app.register_blueprint(alerts_bp)
 app.register_blueprint(auth_bp)
 app.register_blueprint(catalog_bp)
 app.register_blueprint(events_bp)
+app.register_blueprint(history_bp)
 app.register_blueprint(incidents_bp)
 app.register_blueprint(maintenance_bp)
 app.register_blueprint(monitors_bp)

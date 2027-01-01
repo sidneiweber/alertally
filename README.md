@@ -18,16 +18,19 @@ Spanish (see [docs/i18n.md](docs/i18n.md)).
 
 - List of open alerts, sorted by severity, then by oldest opening time first within each severity. Repeated notifications
   preserve the opening time shown in the list.
-  The alert counter refreshes every minute.
+  The alert counter refreshes every minute. The list starts with 100 alerts and can show more, and a warning
+  appears when it stops refreshing.
 - Labels use a compact, scrollable area so alerts with many labels stay readable.
   When present, `resource` and `service` appear first with visual emphasis.
-- **ACK**: shows who is handling an alert. Admins can remove other people's ACKs.
+- **ACK**: shows who is handling an alert. Admins can remove other people's ACKs. An alert that fires again starts without an ACK.
 - **Close alert**: admins only. Alerts also close on their own when the source reports them as resolved.
 - **Service catalog** (`/catalog`): link technical services to alert labels and group them into shared views.
 - **Incidents** (`/incidents`): create an incident from an alert, track ownership and confirmed impact, and follow the investigation timeline. See the [catalog and incident guide](docs/plans/2026-11-18-catalogo-e-incidentes-design.md).
 - **Alert context**: each alert shows its catalog service, owning team and runbook/dashboard links. A `runbook_url` annotation from Alertmanager takes precedence over the service's runbook.
 - **Maintenance windows** (`/maintenance`): admins schedule windows of up to 24 hours for catalog services, groups or label rules. Matching alerts are still stored, but move to a collapsed section of the alert list and leave the counter. Alerts that open during a window are left out of the reports unless you include them.
 - **Monitors** (`/monitors`): admins register sites to check periodically. A site that keeps failing opens an alert, which closes when the site recovers. HTTPS sites also get a warning before the certificate expires. See [docs/monitors.md](docs/monitors.md).
+- **Alert history** (`/history`): open and closed alerts, with search by text or `label=value` and filters by
+  period, state, severity, source and service.
 - **Reports** (`/reports`): most frequent alerts and daily counts over the last 1, 7, 15, 30 or 60 days.
 - Access control by email domain, email list or admin list.
 
@@ -155,6 +158,7 @@ docs/             # integration guides (Alertmanager, AWS) and i18n
 routes/
   alerts.py       # alert list, ACK, close and webhooks (/gcp, /alertmanager, /aws)
   events.py       # generic webhook (/events)
+  history.py      # alert history (/history)
   auth.py         # Google sign-in and logout
   monitors.py     # site monitors (/monitors)
   main.py         # home page, reports and language switch

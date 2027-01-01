@@ -24,6 +24,7 @@
                 </a>
             </li>
             {% for prefix, endpoint, icon, label in [
+                ('/history', 'history.index', 'clock', _('Alert history')),
                 ('/catalog', 'catalog.index', 'grid', _('Service catalog')),
                 ('/incidents', 'incidents.index', 'activity', _('Incidents')),
                 ('/maintenance', 'maintenance.index', 'tool', _('Maintenance')),
