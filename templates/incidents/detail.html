@@ -35,6 +35,7 @@
                     </div>
                     <div class="fw-bold">{{ events[event.kind] }}{% if event.status %} · {{ statuses[event.status] }}{% endif %}</div>
                     {% if event.text %}<div class="ops-text">{{ event.text }}</div>{% endif %}
+                    {% if event.kind == 'alert_snoozed' %}<div class="ops-text small">{{ _('Until %(time)s: %(reason)s', time=event.until|operation_time, reason=event.reason) }}</div>{% endif %}
                     {% if event.names %}<div class="small text-muted">{{ event.names|join(' · ') }}</div>{% endif %}
                 </li>
                 {% endfor %}

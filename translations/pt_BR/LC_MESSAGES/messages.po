@@ -1242,3 +1242,104 @@ msgstr "Esta lista pode estar desatualizada."
 
 msgid "This alert is already closed."
 msgstr "Este alerta já está fechado."
+
+msgid "Enter a reason of up to 300 characters."
+msgstr "Informe um motivo de até 300 caracteres."
+
+msgid "Alert snoozed."
+msgstr "Alerta adiado."
+
+msgid "The alert is back in the list."
+msgstr "O alerta voltou para a lista."
+
+msgid "Snoozed the alert"
+msgstr "Adiou o alerta"
+
+msgid "Ended the snooze"
+msgstr "Encerrou o adiamento"
+
+msgid "No active alerts match the filters."
+msgstr "Nenhum alerta ativo corresponde aos filtros."
+
+#, python-format
+msgid "%(num)d snoozed alert"
+msgid_plural "%(num)d snoozed alerts"
+msgstr[0] "%(num)d alerta adiado"
+msgstr[1] "%(num)d alertas adiados"
+
+#, python-format
+msgid "Snoozed until %(end)s by %(name)s: %(reason)s"
+msgstr "Adiado até %(end)s por %(name)s: %(reason)s"
+
+#, python-format
+msgid "%(num)d times in %(days)d days"
+msgstr "%(num)d vezes em %(days)d dias"
+
+#, python-format
+msgid "First time in %(days)d days"
+msgstr "Primeira vez em %(days)d dias"
+
+#, python-format
+msgid "usually lasts %(time)s"
+msgstr "costuma durar %(time)s"
+
+msgid "End snooze"
+msgstr "Encerrar adiamento"
+
+msgid "Snooze"
+msgstr "Adiar"
+
+#, python-format
+msgid "%(num)d open alert is hidden by the filters."
+msgid_plural "%(num)d open alerts are hidden by the filters."
+msgstr[0] "%(num)d alerta aberto está oculto pelos filtros."
+msgstr[1] "%(num)d alertas abertos estão ocultos pelos filtros."
+
+msgid "Clear filters"
+msgstr "Limpar filtros"
+
+msgid "Filter alerts"
+msgstr "Filtrar alertas"
+
+msgid "Owner"
+msgstr "Responsável"
+
+msgid "Acknowledged by me"
+msgstr "Reconhecidos por mim"
+
+msgid "For how long"
+msgstr "Por quanto tempo"
+
+msgid "1 hour"
+msgstr "1 hora"
+
+msgid "4 hours"
+msgstr "4 horas"
+
+msgid "Until tomorrow, 9 am"
+msgstr "Até amanhã, às 9h"
+
+msgid "Reason"
+msgstr "Motivo"
+
+msgid "The alert leaves the list and the counter for everyone, and comes back at the chosen time if it is still open."
+msgstr "O alerta sai da lista e do contador para todos e volta no horário escolhido, se ainda estiver aberto."
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Filter the report"
+msgstr "Filtrar o relatório"
+
+msgid "Full name or part of it"
+msgstr "Nome completo ou parte dele"
+
+msgid "Only firings of this alert:"
+msgstr "Só disparos deste alerta:"
+
+msgid "Show all alerts"
+msgstr "Mostrar todos os alertas"
+
+#, python-format
+msgid "Until %(time)s: %(reason)s"
+msgstr "Até %(time)s: %(reason)s"

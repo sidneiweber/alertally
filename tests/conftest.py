@@ -34,6 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app import app as flask_app  # noqa: E402
 from utils.aws_alarms import states as aws_states  # noqa: E402
 from utils.helpers import alerts as alerts_collection  # noqa: E402
+from utils.recurrence import clear_cache  # noqa: E402
 
 USER = {"name": "Ana", "email": "ana@example.com", "picture": None}
 OTHER_USER = {"name": "Bruno", "email": "bruno@example.com", "picture": None}
@@ -56,6 +57,7 @@ def client(app):
 def alerts():
     alerts_collection.delete_many({})
     aws_states.delete_many({})
+    clear_cache()
     yield alerts_collection
     alerts_collection.delete_many({})
     aws_states.delete_many({})

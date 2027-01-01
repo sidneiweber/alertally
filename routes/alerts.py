@@ -4,7 +4,7 @@ import json
 import logging
 import re
 from uuid import uuid4
-from datetime import datetime
+from datetime import UTC, datetime
 from urllib.parse import quote, urlparse
 
 import requests
@@ -17,9 +17,12 @@ from config import Config
 from routes.auth import login_required
 from utils import aws_alarms, sns
 from utils.alert_history import alert_event, incident_opened_at, store_alert
+from utils.alert_filters import apply_filters, read_filters
 from utils.enrichment import catalog_services, enrich_alerts
 from utils.helpers import alerts, alerts_dict, get_session_user
 from utils.maintenance import active_windows, window_for, window_rules
+from utils.recurrence import RECURRENCE_DAYS, add_recurrence
+from utils.snooze import OPTIONS, REASON_LIMIT, active_snooze, snooze_until
 
 alerts_bp = Blueprint('alerts', __name__)
 am_logger = logging.getLogger('alertally.alertmanager')
@@ -27,36 +30,46 @@ am_logger = logging.getLogger('alertally.alertmanager')
 PAGE_SIZE = 100
 MAX_LISTED = 1000
 
+
 @alerts_bp.route('/alerts', methods=['GET'])
 @login_required
 def alerts_list():
     limit = min(max(request.args.get('limit', PAGE_SIZE, type=int), PAGE_SIZE), MAX_LISTED)
+    filters = read_filters(request.args)
+    now = datetime.now(UTC)
     windows = active_windows()
     compiled = window_rules(windows)
+    services = catalog_services()
     # Every open alert is sorted and split first, with few fields, so the alerts
-    # in maintenance don't take the place of the active ones.
-    rows = alerts.aggregate([
+    # in maintenance or snoozed don't take the place of the active ones.
+    rows = list(alerts.aggregate([
         {'$match': {'state': 'open'}},
-        {'$project': {'labels': 1, 'severity': 1, 'severity_number': 1,
+        {'$project': {'labels': 1, 'severity': 1, 'severity_number': 1, 'ack_by': 1, 'snooze': 1,
                       'opened_at': {'$ifNull': ['$opened_at', '$update_at']}}},
         {'$sort': {'severity_number': -1, 'opened_at': 1}},
-    ])
-    active, held = [], []
-    for row in rows:
+    ]))
+    matching = apply_filters(rows, filters, services, get_session_user().get('email'))
+    sections = {'active': [], 'snoozed': [], 'maintenance': []}
+    for row in matching:
+        row['snooze'] = active_snooze(row, now)
         row['maintenance'] = window_for(row.get('labels'), compiled) if compiled else None
-        (held if row['maintenance'] else active).append(row)
+        # Snoozing is a person's choice about this alert, so it comes first.
+        sections['snoozed' if row['snooze'] else 'maintenance' if row['maintenance'] else 'active'].append(row)
 
-    shown = active[:limit] + held[:limit]
-    documents = {alert['_id']: alert for alert in alerts.find({'_id': {'$in': [row['_id'] for row in shown]}})}
+    shown = [row['_id'] for section in sections.values() for row in section[:limit]]
+    documents = {alert['_id']: alert for alert in alerts.find({'_id': {'$in': shown}})}
     # An alert deleted between the two reads is left out.
-    page = [[{**documents[row['_id']], 'opened_at': row['opened_at'], 'maintenance': row['maintenance']}
-             for row in rows[:limit] if row['_id'] in documents] for rows in (active, held)]
-    services = catalog_services()
-    return render_template('alerts.html', alerts=enrich_alerts(page[0], services),
-                           held=enrich_alerts(page[1], services), held_rows=held,
-                           total=len(active), limit=limit, next_limit=min(limit + PAGE_SIZE, MAX_LISTED),
-                           max_listed=MAX_LISTED, windows=windows, session=get_session_user(),
-                           admin_users=Config.ADMIN_USERS)
+    pages = {name: [{**documents[row['_id']], **{key: row[key] for key in ('opened_at', 'snooze', 'maintenance')}}
+                    for row in section[:limit] if row['_id'] in documents]
+             for name, section in sections.items()}
+    for page in pages.values():
+        enrich_alerts(page, services)
+    add_recurrence([alert for page in pages.values() for alert in page], now)
+    return render_template('alerts.html', alerts=pages['active'], pages=pages, sections=sections,
+                           total=len(sections['active']), filtered_out=len(rows) - len(matching), filters=filters,
+                           limit=limit, next_limit=min(limit + PAGE_SIZE, MAX_LISTED), page_size=PAGE_SIZE,
+                           max_listed=MAX_LISTED, windows=windows, recurrence_days=RECURRENCE_DAYS,
+                           session=get_session_user(), admin_users=Config.ADMIN_USERS)
 
 
 @alerts_bp.route('/close/<incident_id>', methods=['POST'])
@@ -547,10 +560,42 @@ def unack_alert(incident_id):
 @alerts_bp.route('/count', methods=['GET'])
 @login_required
 def count_alerts():
-    windows = active_windows()
-    if not windows:
-        return str(alerts.count_documents({'state': 'open'}))
-    # Alerts in a maintenance window don't count.
-    compiled = window_rules(windows)
-    rows = alerts.find({'state': 'open'}, {'labels': 1})
-    return str(sum(1 for alert in rows if not window_for(alert.get('labels'), compiled)))
+    # Snoozed alerts and alerts in a maintenance window don't count.
+    now = datetime.now(UTC)
+    compiled = window_rules(active_windows())
+    rows = alerts.find({'state': 'open'}, {'labels': 1, 'snooze': 1})
+    return str(sum(1 for alert in rows if not active_snooze(alert, now)
+                   and not window_for(alert.get('labels'), compiled)))
+
+
+@alerts_bp.route('/snooze/<incident_id>', methods=['POST'])
+@login_required
+def snooze_alert(incident_id):
+    option = request.form.get('until')
+    reason = request.form.get('reason', '').strip()
+    if option not in OPTIONS:
+        return jsonify({'error': _('Invalid selection.')}), 400
+    if not reason or len(reason) > REASON_LIMIT:
+        return jsonify({'error': _('Enter a reason of up to 300 characters.')}), 400
+    user = get_session_user()
+    now = datetime.now(UTC)
+    until = snooze_until(option, now)
+    result = alerts.update_one({'incident_id': incident_id, 'state': 'open'}, {
+        '$set': {'snooze': {'until': until, 'reason': reason, 'by': user['email'], 'by_name': user.get('name')}},
+        '$push': {'history': {**alert_event('alert_snoozed', now, user['email']), 'until': until, 'reason': reason}},
+    })
+    if not result.matched_count:
+        return jsonify({'error': _('This alert is already closed.')}), 400
+    current_app.logger.info(f'Incident {incident_id} snoozed until {until.isoformat()} by {user["email"]}')
+    return jsonify({'success': True, 'message': _('Alert snoozed.')})
+
+
+@alerts_bp.route('/unsnooze/<incident_id>', methods=['POST'])
+@login_required
+def unsnooze_alert(incident_id):
+    user = get_session_user()
+    alerts.update_one({'incident_id': incident_id, 'state': 'open', 'snooze': {'$exists': True}}, {
+        '$unset': {'snooze': ''},
+        '$push': {'history': alert_event('alert_unsnoozed', datetime.now(UTC), user['email'])},
+    })
+    return jsonify({'success': True, 'message': _('The alert is back in the list.')})

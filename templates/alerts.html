@@ -5,7 +5,7 @@
     <td colspan="8">
         {{ _('Showing %(shown)d of %(total)d active alerts, most severe first.', shown=alerts|length, total=total) }}
         {% if limit < max_listed %}
-        <button type="button" class="btn btn-sm" hx-get="/alerts?limit={{ next_limit }}"
+        <button type="button" class="btn btn-sm" hx-get="{{ url_for('alerts.alerts_list', limit=next_limit, **filters) }}"
                 hx-target="#alerts-tbody" hx-swap="outerHTML">{{ _('Show more') }}</button>
         {% endif %}
     </td>
@@ -13,7 +13,7 @@
 {% endif %}
 {% endmacro %}
 <tbody id="alerts-tbody"
-       hx-get="/alerts{% if limit > 100 %}?limit={{ limit }}{% endif %}"
+       hx-get="{{ url_for('alerts.alerts_list', limit=limit if limit > page_size else None, **filters) }}"
        hx-trigger="every 5s"
        hx-swap="outerHTML">
 {% for window in windows %}
@@ -29,26 +29,32 @@
 {% if not alerts %}
 <tr>
     <td colspan="8" class="text-center empty-state">
+        {% if filtered_out %}
+        <i data-feather="filter" class="icon-sm me-2"></i>
+        <strong>{{ _('No active alerts match the filters.') }}</strong>
+        {% else %}
         <i data-feather="check-circle" class="icon-sm me-2"></i>
         <strong>{{ _('All clear') }}</strong> — {{ _('no active alerts right now.') }}
+        {% endif %}
     </td>
 </tr>
 {% endif %}
-{% for alert in alerts + held %}
-{% if held and loop.index0 == alerts|length %}
-{{ more_row() }}
-<tr class="maintenance-toggle">
+{% for section, rows in pages.items() %}
+{% if section != 'active' and rows %}
+<tr class="section-toggle">
     <td colspan="8">
-        <button type="button" class="btn btn-sm" aria-expanded="false" onclick="toggleMaintenance(this)">
+        <button type="button" class="btn btn-sm" aria-expanded="false" data-section="{{ section }}" onclick="toggleSection(this)">
             <i data-feather="chevron-right" class="icon-xs" aria-hidden="true"></i>
-            {{ ngettext('%(num)d alert in maintenance', '%(num)d alerts in maintenance', held_rows|length) }}
+            {% if section == 'snoozed' %}{{ ngettext('%(num)d snoozed alert', '%(num)d snoozed alerts', sections[section]|length) }}
+            {% else %}{{ ngettext('%(num)d alert in maintenance', '%(num)d alerts in maintenance', sections[section]|length) }}{% endif %}
         </button>
         <span class="text-muted small">
-            {% for group in held_rows|groupby('severity_number')|reverse %}{{ group.list[0].severity|severity_label }}: {{ group.list|length }}{% if not loop.last %} · {% endif %}{% endfor %}
+            {% for group in sections[section]|groupby('severity_number')|reverse %}{{ group.list[0].severity|severity_label }}: {{ group.list|length }}{% if not loop.last %} · {% endif %}{% endfor %}
         </span>
     </td>
 </tr>
 {% endif %}
+{% for alert in rows %}
 {% if alert.severity_number == 5 %}
 {% set sev_class = "sev-critical" %}{% set sev_icon = "alert-octagon" %}{% set sev_solid = True %}
 {% elif alert.severity_number == 4 %}
@@ -60,7 +66,7 @@
 {% else %}
 {% set sev_class = "sev-muted" %}{% set sev_icon = "help-circle" %}{% set sev_solid = False %}
 {% endif %}
-<tr class="alert-row {{ sev_class }}{% if alert.maintenance %} maintenance-row{% endif %}" id="alert-{{ alert.incident_id }}">
+<tr class="alert-row {{ sev_class }}{% if section != 'active' %} {{ section }}-row{% endif %}" id="alert-{{ alert.incident_id }}">
     <td>
         <span class="sev-badge{% if sev_solid %} solid{% endif %}">
             <i data-feather="{{ sev_icon }}" class="icon-xs"></i>{{ alert.severity|severity_label }}
@@ -71,6 +77,12 @@
         {% if alert.maintenance %}
         <div class="alert-context small text-muted">
             {{ _('In maintenance until %(end)s', end=alert.maintenance.ends_at|operation_time) }}
+        </div>
+        {% endif %}
+        {% if alert.snooze %}
+        <div class="alert-context small text-muted">
+            {{ _('Snoozed until %(end)s by %(name)s: %(reason)s', end=alert.snooze.until|operation_time,
+                 name=alert.snooze.by_name or alert.snooze.by, reason=alert.snooze.reason) }}
         </div>
         {% endif %}
         {% if alert.services %}
@@ -107,7 +119,14 @@
     <td class="alert-summary">
         <md-block>{{ alert.summary }}</md-block>
     </td>
-    <td class="alert-updated">{{ alert.opened_at|humanize_time }}</td>
+    <td class="alert-updated">{{ alert.opened_at|humanize_time }}
+        <div class="alert-recurrence small">
+            {% if alert.recurrence.count > 1 %}
+            <a href="{{ url_for('history.index', like=alert._id, days=recurrence_days) }}">{{ _('%(num)d times in %(days)d days', num=alert.recurrence.count, days=recurrence_days) }}</a>
+            {% else %}<span class="text-muted">{{ _('First time in %(days)d days', days=recurrence_days) }}</span>{% endif %}
+            {% if alert.recurrence.usual is not none %}<div class="text-muted">{{ _('usually lasts %(time)s', time=alert.recurrence.usual|duration) }}</div>{% endif %}
+        </div>
+    </td>
     <td>
         <div class="labels"{% if alert.labels %} tabindex="0" role="region" aria-label="{{ _('Labels') }}"{% endif %}>
             {% if alert.labels is mapping %}
@@ -152,6 +171,18 @@
                 {% endif %}
             </div>
 
+            {% if alert.snooze %}
+            <a href="#" onclick="unsnooze('{{ alert.incident_id }}'); return false;"
+               title="{{ _('End snooze') }}" aria-label="{{ _('End snooze') }}">
+                <i class="me-1 icon-small" data-feather="bell"></i>
+            </a>
+            {% else %}
+            <a href="#" data-incident="{{ alert.incident_id }}" data-name="{{ alert.name }}"
+               onclick="openSnooze(this); return false;" title="{{ _('Snooze') }}" aria-label="{{ _('Snooze') }}">
+                <i class="me-1 icon-small" data-feather="clock"></i>
+            </a>
+            {% endif %}
+
             {% if session.email in admin_users %}
             <form method="post" action="/close/{{ alert.incident_id }}" class="d-inline">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -166,5 +197,12 @@
     </td>
 </tr>
 {% endfor %}
-{% if not held %}{{ more_row() }}{% endif %}
+{% if section == 'active' %}{{ more_row() }}{% endif %}
+{% endfor %}
+{% if filtered_out %}
+<tr class="alerts-more">
+    <td colspan="8">{{ ngettext('%(num)d open alert is hidden by the filters.', '%(num)d open alerts are hidden by the filters.', filtered_out) }}
+        <a href="/">{{ _('Clear filters') }}</a></td>
+</tr>
+{% endif %}
 </tbody>

@@ -2,6 +2,7 @@
 import re
 from datetime import UTC, datetime, timedelta
 
+from bson import ObjectId
 from flask import Blueprint, render_template, request
 from flask_babel import gettext as _
 
@@ -9,6 +10,7 @@ from routes.auth import login_required
 from routes.catalog import LABEL_KEY, alert_query, catalog_entries
 from utils.enrichment import enrich_alerts
 from utils.helpers import alerts, alerts_dict, get_session_user
+from utils.recurrence import similar_labels, similar_query
 
 history_bp = Blueprint('history', __name__, url_prefix='/history')
 PAGE_SIZE = 50
@@ -33,6 +35,7 @@ def _read_filters():
         'severity': args.get('severity') if args.get('severity') in alerts_dict else '',
         'source': args.get('source', '')[:40],
         'service': args.get('service', '')[:24],
+        'like': args.get('like', '') if ObjectId.is_valid(args.get('like', '')) else '',
     }
 
 
@@ -45,10 +48,12 @@ def _search(text):
     return {'$or': [{'name': pattern}, {'summary': pattern}]}
 
 
-def _query(filters, services, now):
+def _query(filters, services, now, like=None):
     conditions = [{field: filters[field]} for field in ('state', 'severity', 'source') if filters[field]]
     if filters['q']:
         conditions.append(_search(filters['q']))
+    if like:
+        conditions.append(similar_query(like))
     if filters['service']:
         conditions.append(alert_query([s for s in services if str(s['_id']) == filters['service']]))
     if filters['days']:
@@ -83,7 +88,10 @@ def _add_closing(alert):
 def index():
     filters = _read_filters()
     services = catalog_entries('service')
-    query = _query(filters, services, datetime.now(UTC))
+    like = alerts.find_one({'_id': ObjectId(filters['like'])}) if filters['like'] else None
+    if like is None:
+        filters['like'] = ''
+    query = _query(filters, services, datetime.now(UTC), like)
     total = alerts.count_documents(query)
     pages = max(1, -(-total // PAGE_SIZE))
     page = min(max(request.args.get('page', 1, type=int), 1), pages)
@@ -95,7 +103,7 @@ def index():
     sources = sorted(source for source in alerts.distinct('source') if source)
     return render_template(
         'history/index.html', session=get_session_user(), alerts=rows, total=total, page=page, pages=pages,
-        filters=filters, active_filters={key: value for key, value in filters.items() if value != ''},
-        severities=alerts_dict, sources=sources, services=services,
+        filters=filters, like=like, active_filters={key: value for key, value in filters.items() if value != ''},
+        like_labels=similar_labels(like) if like else {}, severities=alerts_dict, sources=sources, services=services,
         periods=[*((days, None) for days in DAYS), (0, _('Any time'))],
     )

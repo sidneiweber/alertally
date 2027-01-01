@@ -41,6 +41,8 @@ EVENTS = {
     'alert_closed': lazy_gettext('Alert closed manually'),
     'alert_acked': lazy_gettext('Acknowledged the alert'),
     'alert_unacked': lazy_gettext('Acknowledgment removed'),
+    'alert_snoozed': lazy_gettext('Snoozed the alert'),
+    'alert_unsnoozed': lazy_gettext('Ended the snooze'),
     'alert_superseded': lazy_gettext('Alert replaced by a newer occurrence'),
 }
 

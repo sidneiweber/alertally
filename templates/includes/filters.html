@@ -1,0 +1,11 @@
+{% macro filter_select(name, label, filters, options) %}
+<div>
+    <label class="form-label small" for="filter-{{ name }}">{{ label }}</label>
+    <select class="form-select" id="filter-{{ name }}" name="{{ name }}">
+        <option value="">{{ _('All') }}</option>
+        {% for value, text in options %}
+        <option value="{{ value }}"{% if value|string == filters.get(name)|string %} selected{% endif %}>{{ text }}</option>
+        {% endfor %}
+    </select>
+</div>
+{% endmacro %}
