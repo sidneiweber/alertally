@@ -5,7 +5,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from config import Config
 from conftest import ADMIN, OTHER_USER, USER, login
+from routes.main import _daily_counts
 from utils.maintenance import windows
 
 
@@ -286,3 +288,27 @@ def test_alerts_in_maintenance_do_not_take_the_place_of_active_ones(client, aler
         windows.delete_many({})
     assert html.count('id="alert-active-') == 3
     assert "120 alerts in maintenance" in html
+
+
+def test_cannot_ack_a_closed_alert(client, alerts, open_alert):
+    alerts.update_one({"incident_id": open_alert}, {"$set": {"state": "closed"}})
+    login(client)
+    response = _post_json(client, f"/ack/{open_alert}")
+    assert response.status_code == 400 and "already closed" in response.json["error"]
+    assert "ack_by" not in alerts.find_one({"incident_id": open_alert})
+
+
+def test_daily_counts_use_the_configured_time_zone(monkeypatch):
+    monkeypatch.setattr(Config, "TIMEZONE", "America/Sao_Paulo")
+    # 01:00 UTC on the 10th is 22:00 on the 9th in São Paulo.
+    docs = [{"update_at": datetime(2026, 11, 10, 1)}]
+    days = _daily_counts(docs, datetime(2026, 11, 8, 12, tzinfo=timezone.utc),
+                         datetime(2026, 11, 10, 12, tzinfo=timezone.utc))
+    assert [(day["_id"]["day"], day["count"]) for day in days] == [(8, 0), (9, 1), (10, 0)]
+
+
+def test_pages_load_nothing_from_other_sites(client, alerts):
+    login(client)
+    for path in ("/", "/reports", "/history", "/catalog"):
+        html = client.get(path).get_data(as_text=True)
+        assert not re.findall(r'<(?:script|link)[^>]+(?:src|href)="https?://[^"]+', html), path

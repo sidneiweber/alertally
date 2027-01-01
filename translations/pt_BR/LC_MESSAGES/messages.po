@@ -1239,3 +1239,6 @@ msgstr "Não foi possível carregar os alertas."
 
 msgid "This list may be out of date."
 msgstr "Esta lista pode estar desatualizada."
+
+msgid "This alert is already closed."
+msgstr "Este alerta já está fechado."
