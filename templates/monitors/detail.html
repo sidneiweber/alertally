@@ -46,6 +46,12 @@
         {% set day = periods[0][1] %}
         <div><dt>{{ _('Average response, 24 h') }}</dt>
             <dd>{% if day and day.response_ms is not none %}{{ fmt_number(day.response_ms) }} ms{% else %}—{% endif %}</dd></div>
+        {% if certificate_days %}
+        <div><dt>{{ _('Certificate expires') }}</dt>
+            <dd{% if certificate and certificate.warning %} class="ops-impact"{% endif %}>
+                {%- if certificate %}<span title="{{ certificate.expires_at|operation_time }}">{{ ngettext('in %(num)d day', 'in %(num)d days', certificate.days) }}</span>{% else %}—{% endif -%}
+            </dd></div>
+        {% endif %}
     </dl>
 </section>
 <div class="row g-3">

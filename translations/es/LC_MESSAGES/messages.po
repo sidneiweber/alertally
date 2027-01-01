@@ -1129,3 +1129,32 @@ msgid "alert after %(num)d failure"
 msgid_plural "alert after %(num)d failures in a row"
 msgstr[0] "alerta tras %(num)d fallo"
 msgstr[1] "alerta tras %(num)d fallos seguidos"
+
+msgid "Certificate expires"
+msgstr "El certificado vence"
+
+msgid "Certificate warning (days)"
+msgstr "Aviso de certificado (días)"
+
+#, python-format
+msgid "Certificate: %(num)d day left"
+msgid_plural "Certificate: %(num)d days left"
+msgstr[0] "Certificado: queda %(num)d día"
+msgstr[1] "Certificado: quedan %(num)d días"
+
+msgid ""
+"HTTPS only. Opens an alert this many days before the certificate expires."
+" Use 0 to turn it off."
+msgstr ""
+"Solo para HTTPS. Abre una alerta esa cantidad de días antes de que venza "
+"el certificado. Usa 0 para desactivarlo."
+
+#, python-format
+msgid "The certificate warning must be between %(low)d and %(high)d days."
+msgstr "El aviso de certificado debe estar entre %(low)d y %(high)d días."
+
+#, python-format
+msgid "in %(num)d day"
+msgid_plural "in %(num)d days"
+msgstr[0] "en %(num)d día"
+msgstr[1] "en %(num)d días"

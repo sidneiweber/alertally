@@ -32,6 +32,20 @@ Monitors page shows a warning when the worker is not running.
 - Uptime is the share of checks that passed in the period. Results are kept for
   `MONITOR_RETENTION_DAYS` days (default 30).
 
+## Certificate expiry
+
+For `https` sites, Alertally reads the certificate about once an hour and opens a
+**Warning** alert when it expires within the configured number of days (default 14,
+`0` turns it off). Monitors created before this option use the default.
+
+- The alert closes when a renewed certificate is found.
+- It opens once per certificate: if someone closes it, it does not come back until the
+  certificate changes or the monitor is paused and resumed.
+- The certificate is the one of the registered address, not of a redirect target.
+- It is read through a direct connection, so behind a mandatory HTTP proxy the date
+  stays empty.
+- A certificate that has already expired makes the site check itself fail.
+
 ## Limits
 
 - Requests leave from the Alertally server, and internal addresses are allowed. Only

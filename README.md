@@ -27,7 +27,7 @@ Spanish (see [docs/i18n.md](docs/i18n.md)).
 - **Incidents** (`/incidents`): create an incident from an alert, track ownership and confirmed impact, and follow the investigation timeline. See the [catalog and incident guide](docs/plans/2026-11-18-catalogo-e-incidentes-design.md).
 - **Alert context**: each alert shows its catalog service, owning team and runbook/dashboard links. A `runbook_url` annotation from Alertmanager takes precedence over the service's runbook.
 - **Maintenance windows** (`/maintenance`): admins schedule windows of up to 24 hours for catalog services, groups or label rules. Matching alerts are still stored, but move to a collapsed section of the alert list and leave the counter. Alerts that open during a window are left out of the reports unless you include them.
-- **Monitors** (`/monitors`): admins register sites to check periodically. A site that keeps failing opens an alert, which closes when the site recovers. See [docs/monitors.md](docs/monitors.md).
+- **Monitors** (`/monitors`): admins register sites to check periodically. A site that keeps failing opens an alert, which closes when the site recovers. HTTPS sites also get a warning before the certificate expires. See [docs/monitors.md](docs/monitors.md).
 - **Reports** (`/reports`): most frequent alerts and daily counts over the last 1, 7, 15, 30 or 60 days.
 - Access control by email domain, email list or admin list.
 

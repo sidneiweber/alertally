@@ -10,14 +10,19 @@ from routes.catalog import get_document
 from utils.enrichment import enrich_alerts
 from utils.event_alerts import close_event
 from utils.helpers import alerts, get_session_user
-from utils.monitors import alert_key, checks, monitors, parse_statuses, uptime, worker_running
+from utils.monitors import (
+    CERTIFICATE_DAYS, alert_key, as_utc, certificate_days, certificate_key, checks, monitors, parse_statuses, uptime,
+    worker_running,
+)
 
 monitors_bp = Blueprint('monitors', __name__, url_prefix='/monitors')
 SEVERITIES = ['Critical', 'Error', 'Warning', 'Info']
 # Field: (lowest, highest) accepted value.
-NUMBERS = {'interval': (30, 86400), 'timeout': (1, 60), 'failure_threshold': (1, 10)}
+NUMBERS = {'interval': (30, 86400), 'timeout': (1, 60), 'failure_threshold': (1, 10),
+           'certificate_days': (0, 90)}
 DEFAULTS = {'name': '', 'url': 'https://', 'interval': 60, 'timeout': 10, 'failure_threshold': 3,
-            'expected_status': '200-299', 'severity': 'Critical', 'service': ''}
+            'expected_status': '200-299', 'severity': 'Critical', 'service': '',
+            'certificate_days': CERTIFICATE_DAYS}
 STRIP_SIZE = 60
 RECENT_SIZE = 20
 
@@ -48,6 +53,8 @@ def _read_number(field):
             'timeout': _('The timeout must be between %(low)d and %(high)d seconds.', low=low, high=high),
             'failure_threshold': _('The number of failures must be between %(low)d and %(high)d.',
                                    low=low, high=high),
+            'certificate_days': _('The certificate warning must be between %(low)d and %(high)d days.',
+                                  low=low, high=high),
         }[field])
     return value
 
@@ -94,7 +101,23 @@ def _read_monitor():
 
 def _restart():
     """Fields that make the next check start from scratch, right away."""
-    return {'status': 'pending', 'failures': 0, 'first_failed_at': None, 'next_check_at': datetime.now(UTC)}
+    return {'status': 'pending', 'failures': 0, 'first_failed_at': None, 'next_check_at': datetime.now(UTC),
+            'certificate_checked_at': None}
+
+
+def _certificate(monitor):
+    """Expiry date of the certificate, the days left and whether it is inside the warning period."""
+    expires_at = as_utc(monitor.get('certificate_expires_at'))
+    days = certificate_days(monitor)
+    if not days or expires_at is None:
+        return None
+    left = expires_at - datetime.now(UTC)
+    return {'expires_at': expires_at, 'days': max(left.days, 0), 'warning': left <= timedelta(days=days)}
+
+
+def _close_alerts(monitor):
+    for key in (alert_key(monitor['_id']), certificate_key(monitor['_id'])):
+        close_event(key, datetime.now(UTC), 'alert_closed', get_session_user()['email'])
 
 
 @monitors_bp.get('')
@@ -104,6 +127,7 @@ def index():
     stats = uptime([row['_id'] for row in rows], datetime.now(UTC) - timedelta(hours=24)) if rows else {}
     for row in rows:
         row['day'] = stats.get(row['_id'])
+        row['certificate'] = _certificate(row)
     order = {'down': 0, 'failing': 1, 'pending': 2, 'up': 3}
     rows.sort(key=lambda row: order[row['status']] if row['enabled'] else 4)
     return render_template('monitors/index.html', session=get_session_user(), monitors=rows,
@@ -118,10 +142,12 @@ def detail(monitor_id):
     periods = [(days, uptime([monitor['_id']], now - timedelta(days=days)).get(monitor['_id']))
                for days in (1, 7, 30) if days == 1 or days <= Config.MONITOR_RETENTION_DAYS]
     recent = list(checks.find({'monitor_id': monitor['_id']}).sort('at', -1).limit(STRIP_SIZE))
-    opened = enrich_alerts(list(alerts.find({'event_key': alert_key(monitor['_id'])})
+    opened = enrich_alerts(list(alerts.find({'event_key': {
+        '$in': [alert_key(monitor['_id']), certificate_key(monitor['_id'])]}})
                                 .sort('opened_at', -1).limit(20)))
     return render_template('monitors/detail.html', session=get_session_user(), monitor=monitor, periods=periods,
                            strip=recent[::-1], recent=recent[:RECENT_SIZE], alerts=opened,
+                           certificate=_certificate(monitor), certificate_days=certificate_days(monitor),
                            stopped=monitor['enabled'] and not worker_running())
 
 
@@ -131,7 +157,7 @@ def detail(monitor_id):
 def edit(monitor_id=None):
     _require_admin()
     monitor = get_document(monitors, monitor_id) if monitor_id else None
-    form = monitor or DEFAULTS
+    form = {**DEFAULTS, **(monitor or {})}
     status = 200
     if request.method == 'POST':
         try:
@@ -142,8 +168,15 @@ def edit(monitor_id=None):
             status = 400
         else:
             if monitor:
+                # A new address has another certificate, and turning the warning off ends its alert.
+                forget = values['url'] != monitor['url'] or not certificate_days(values)
+                if forget:
+                    values.update(certificate_expires_at=None, certificate_alerted_for=None)
                 monitors.update_one({'_id': monitor['_id']}, {'$set': {**values, **_restart()},
                                                               '$inc': {'revision': 1}})
+                if forget:
+                    close_event(certificate_key(monitor['_id']), datetime.now(UTC), 'alert_closed',
+                                get_session_user()['email'])
                 identifier = monitor['_id']
             else:
                 identifier = monitors.insert_one({
@@ -161,10 +194,11 @@ def set_enabled(monitor_id):
     _require_admin()
     monitor = get_document(monitors, monitor_id)
     enabled = request.form.get('enabled') == '1'
-    monitors.update_one({'_id': monitor['_id']}, {'$set': {'enabled': enabled, **_restart()},
+    monitors.update_one({'_id': monitor['_id']}, {'$set': {'enabled': enabled, 'certificate_alerted_for': None,
+                                                           **_restart()},
                                                   '$inc': {'revision': 1}})
     if not enabled:
-        close_event(alert_key(monitor['_id']), datetime.now(UTC), 'alert_closed', get_session_user()['email'])
+        _close_alerts(monitor)
     flash(_('Monitor resumed.') if enabled else _('Monitor paused.'), 'success')
     return redirect(url_for('monitors.detail', monitor_id=monitor['_id']))
 
@@ -176,7 +210,7 @@ def delete(monitor_id):
     monitor = get_document(monitors, monitor_id)
     # The monitor goes first: the worker closes the alert of a monitor that is gone.
     monitors.delete_one({'_id': monitor['_id']})
-    close_event(alert_key(monitor['_id']), datetime.now(UTC), 'alert_closed', get_session_user()['email'])
+    _close_alerts(monitor)
     checks.delete_many({'monitor_id': monitor['_id']})
     flash(_('Monitor deleted.'), 'success')
     return redirect(url_for('monitors.index'))

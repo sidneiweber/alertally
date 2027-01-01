@@ -1,4 +1,5 @@
 """Site monitors: check, alert lifecycle, worker claims and pages."""
+import ssl
 import threading
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -6,6 +7,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 import requests
 from conftest import ADMIN, login
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 
 import monitor_worker
 from routes.maintenance import windows
@@ -17,7 +22,8 @@ NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
 OK = {'ok': True, 'status_code': 200, 'error': None, 'response_ms': 50}
 FAILED = {'ok': False, 'status_code': 503, 'error': 'status', 'response_ms': 50}
 FORM = {'name': 'Shop', 'url': 'https://shop.example.com/health', 'interval': '60', 'timeout': '10',
-        'failure_threshold': '2', 'expected_status': '200-299', 'severity': 'Error', 'service': ''}
+        'failure_threshold': '2', 'expected_status': '200-299', 'severity': 'Error', 'service': '',
+        'certificate_days': '14'}
 
 
 @pytest.fixture(autouse=True)
@@ -240,7 +246,7 @@ def test_login_is_required(client):
 @pytest.mark.parametrize('fields', [
     {'name': ''}, {'url': 'ftp://example.com'}, {'url': 'https://'}, {'url': 'https://user:pass@example.com'},
     {'url': 'https://example.com:99999'}, {'interval': '5'}, {'interval': 'x'}, {'timeout': '0'},
-    {'interval': '30', 'timeout': '40'}, {'failure_threshold': '0'}, {'expected_status': 'ok'},
+    {'interval': '30', 'timeout': '40'}, {'failure_threshold': '0'}, {'certificate_days': '91'}, {'expected_status': 'ok'},
     {'severity': 'Unknown'}, {'service': 'x' * 121},
 ])
 def test_invalid_form(admin, fields):
@@ -267,3 +273,144 @@ def test_alert_list_shows_monitor_alert(admin):
     create(admin, failure_threshold='1')
     record(FAILED)
     assert b'Shop is down' in admin.get('/alerts').data
+
+
+# Certificate expiry
+
+@pytest.fixture
+def https_site(tmp_path, monkeypatch):
+    """Start a local HTTPS site whose certificate expires at the given time."""
+    servers = []
+
+    def start(expires_at):
+        key = ec.generate_private_key(ec.SECP256R1())
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'localhost')])
+        certificate = (
+            x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(1).not_valid_before(datetime.now(UTC) - timedelta(days=60)).not_valid_after(expires_at)
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName('localhost')]), critical=False)
+            .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+            .sign(key, hashes.SHA256())
+        )
+        path = tmp_path / f'site-{len(servers)}.pem'
+        public = certificate.public_bytes(serialization.Encoding.PEM)
+        path.write_bytes(public + key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+        bundle = tmp_path / 'ca.pem'
+        bundle.write_bytes(public)
+        monkeypatch.setenv('REQUESTS_CA_BUNDLE', str(bundle))
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(path)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        servers.append(server)
+        return f'https://localhost:{server.server_port}/'
+
+    yield start
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+def certificate(days, at=NOW):
+    service.record_certificate(monitors.find_one({}), NOW + timedelta(days=days), at)
+    return monitors.find_one({})
+
+
+def test_worker_warns_about_the_certificate(admin, alerts, https_site):
+    expires_at = (datetime.now(UTC) + timedelta(days=5, hours=1)).replace(microsecond=0)
+    monitor = create(admin, url=https_site(expires_at))
+    monitor_worker.check_monitor(monitor)
+    stored = monitors.find_one({})
+    assert stored['status'] == 'up'
+    assert stored['certificate_expires_at'].replace(tzinfo=UTC) == expires_at
+    alert = alerts.find_one({})
+    assert alert['name'] == 'Shop: certificate expires soon' and alert['severity'] == 'Warning'
+    assert '5 full days left' in alert['summary']
+    assert 'Certificate: 5 days left' in admin.get('/monitors').data.decode()
+    detail = admin.get(f"/monitors/{monitor['_id']}").data.decode()
+    assert 'in 5 days' in detail and 'certificate expires soon' in detail
+
+
+def test_expired_certificate_is_not_read(https_site):
+    url = https_site(datetime.now(UTC) - timedelta(days=1))
+    monitor = {'url': url, 'timeout': 5, 'expected_status': '200'}
+    assert service.read_certificate_expiry(monitor) is None
+    assert run_check(monitor)['error'] == 'tls'
+
+
+def test_certificate_alert_closes_on_renewal(admin, alerts):
+    create(admin)
+    certificate(15)
+    assert alerts.count_documents({}) == 0
+    certificate(14)
+    certificate(14, NOW + timedelta(hours=1))
+    assert alerts.count_documents({'state': 'open'}) == 1
+    # The site check does not touch the certificate alert.
+    record(OK)
+    assert alerts.count_documents({'state': 'open'}) == 1
+    # An unreadable certificate changes nothing.
+    service.record_certificate(monitors.find_one({}), None, NOW)
+    assert alerts.count_documents({'state': 'open'}) == 1
+    certificate(90)
+    alert = alerts.find_one({})
+    assert alert['state'] == 'closed' and alert['history'][-1]['kind'] == 'alert_recovered'
+
+
+def test_certificate_alert_closed_by_hand_stays_closed(admin, alerts):
+    create(admin)
+    certificate(10)
+    admin.post(f"/close/{alerts.find_one({})['incident_id']}")
+    certificate(10, NOW + timedelta(hours=1))
+    assert alerts.count_documents({}) == 1 and alerts.find_one({})['state'] == 'closed'
+    certificate(12, NOW + timedelta(hours=2))
+    assert alerts.count_documents({'state': 'open'}) == 1
+
+
+@pytest.mark.parametrize('path, data', [
+    ('enabled', {'enabled': '0'}), ('delete', {}), ('edit', {**FORM, 'certificate_days': '0'}),
+    ('edit', {**FORM, 'url': 'http://shop.example.com'}), ('edit', {**FORM, 'url': 'https://new.example.com'}),
+])
+def test_certificate_alert_ends_with_the_monitor(admin, alerts, path, data):
+    create(admin)
+    monitor = certificate(10)
+    assert admin.post(f"/monitors/{monitor['_id']}/{path}", data=data).status_code == 302
+    assert alerts.find_one({})['state'] == 'closed'
+    # A reading that was already running no longer counts.
+    service.record_certificate(monitor, NOW + timedelta(days=10), NOW)
+    assert alerts.count_documents({'state': 'open'}) == 0
+
+
+def test_monitor_edited_while_certificate_alert_opens(admin, alerts, monkeypatch):
+    create(admin)
+    original = service.open_event
+
+    def open_then_edit(*args):
+        original(*args)
+        monitors.update_one({}, {'$inc': {'revision': 1}})
+    monkeypatch.setattr(service, 'open_event', open_then_edit)
+    certificate(10)
+    assert alerts.find_one({})['state'] == 'closed'
+
+
+def test_certificate_due():
+    monitor = {'url': 'https://shop.example.com'}
+    due = service.certificate_due
+    assert due(monitor, OK, NOW)
+    assert not due(monitor, {**OK, 'status_code': None}, NOW)
+    assert not due({**monitor, 'certificate_checked_at': NOW}, OK, NOW + timedelta(minutes=59))
+    assert due({**monitor, 'certificate_checked_at': NOW}, OK, NOW + timedelta(hours=1))
+    assert not due({**monitor, 'certificate_days': 0}, OK, NOW)
+    assert not due({'url': 'http://shop.example.com'}, OK, NOW)
