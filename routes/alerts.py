@@ -15,32 +15,47 @@ from pytz import timezone
 
 from config import Config
 from routes.auth import login_required
-from utils import sns
+from utils import aws_alarms, sns
 from utils.alert_history import alert_event, incident_opened_at, store_alert
-from utils.enrichment import enrich_alerts
+from utils.enrichment import catalog_services, enrich_alerts
 from utils.helpers import alerts, alerts_dict, get_session_user
 from utils.maintenance import active_windows, window_for, window_rules
 
 alerts_bp = Blueprint('alerts', __name__)
 am_logger = logging.getLogger('alertally.alertmanager')
+# Alerts shown at first and added by each "show more", up to MAX_LISTED.
+PAGE_SIZE = 100
+MAX_LISTED = 1000
 
 @alerts_bp.route('/alerts', methods=['GET'])
 @login_required
 def alerts_list():
-    results = alerts.aggregate([
-        {'$match': {'state': 'open'}},
-        {'$addFields': {'opened_at': {'$ifNull': ['$opened_at', '$update_at']}}},
-        {'$sort': {'severity_number': -1, 'opened_at': 1}},
-        {'$limit': 100},
-    ])
+    limit = min(max(request.args.get('limit', PAGE_SIZE, type=int), PAGE_SIZE), MAX_LISTED)
     windows = active_windows()
     compiled = window_rules(windows)
+    # Every open alert is sorted and split first, with few fields, so the alerts
+    # in maintenance don't take the place of the active ones.
+    rows = alerts.aggregate([
+        {'$match': {'state': 'open'}},
+        {'$project': {'labels': 1, 'severity': 1, 'severity_number': 1,
+                      'opened_at': {'$ifNull': ['$opened_at', '$update_at']}}},
+        {'$sort': {'severity_number': -1, 'opened_at': 1}},
+    ])
     active, held = [], []
-    for alert in enrich_alerts(list(results)):
-        alert['maintenance'] = window_for(alert.get('labels'), compiled) if compiled else None
-        (held if alert['maintenance'] else active).append(alert)
-    return render_template('alerts.html', alerts=active, held=held, windows=windows,
-                           session=get_session_user(),
+    for row in rows:
+        row['maintenance'] = window_for(row.get('labels'), compiled) if compiled else None
+        (held if row['maintenance'] else active).append(row)
+
+    shown = active[:limit] + held[:limit]
+    documents = {alert['_id']: alert for alert in alerts.find({'_id': {'$in': [row['_id'] for row in shown]}})}
+    # An alert deleted between the two reads is left out.
+    page = [[{**documents[row['_id']], 'opened_at': row['opened_at'], 'maintenance': row['maintenance']}
+             for row in rows[:limit] if row['_id'] in documents] for rows in (active, held)]
+    services = catalog_services()
+    return render_template('alerts.html', alerts=enrich_alerts(page[0], services),
+                           held=enrich_alerts(page[1], services), held_rows=held,
+                           total=len(active), limit=limit, next_limit=min(limit + PAGE_SIZE, MAX_LISTED),
+                           max_listed=MAX_LISTED, windows=windows, session=get_session_user(),
                            admin_users=Config.ADMIN_USERS)
 
 
@@ -392,13 +407,10 @@ def parse_aws_sns():
     now = datetime.now(tz=timezone(Config.TIMEZONE))
 
     if new_state == 'OK':
-        result = alerts.update_many(
-            {'source': 'aws', 'aws_alarm_arn': alarm_arn, 'state': 'open'},
-            {'$set': {'state': 'closed', 'ends_at': state_time, 'update_at': now},
-             '$push': {'history': alert_event('alert_recovered', now)}}
-        )
-        current_app.logger.info(f'AWS alarm {name} OK, {result.modified_count} incident(s) closed')
-        return jsonify({'closed': result.modified_count})
+        aws_alarms.record_ok(alarm_arn, state_time)
+        closed = aws_alarms.close_recovered(alarm_arn, state_time, now)
+        current_app.logger.info(f'AWS alarm {name} OK, {closed} incident(s) closed')
+        return jsonify({'closed': closed})
 
     if new_state != 'ALARM':
         # INSUFFICIENT_DATA: falta de dados, não é disparo
@@ -429,7 +441,17 @@ def parse_aws_sns():
         'starts_at': state_time,
         'update_at': now,
     }
+    recovered_at = aws_alarms.recovered_after(alarm_arn, state_time)
+    if recovered_at:
+        # Late or repeated delivery: the alarm is already back to OK.
+        aws_alarms.store_recovered(incident_id, update_data, recovered_at)
+        current_app.logger.info(f'AWS incident {incident_id} had already recovered')
+        return jsonify({'incident': incident_id, 'state': 'closed'})
     store_alert(incident_id, update_data, incident_opened_at(incident_id, state_time, now))
+    # An OK handled by another worker meanwhile found nothing to close yet.
+    recovered_at = aws_alarms.recovered_after(alarm_arn, state_time)
+    if recovered_at:
+        aws_alarms.close_recovered(alarm_arn, recovered_at.isoformat(), now)
     current_app.logger.info(f'AWS incident {incident_id} opened')
     return jsonify({'incident': incident_id})
 

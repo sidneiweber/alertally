@@ -1,10 +1,12 @@
 """ACK, remoção de ACK e fechamento de alertas pela interface."""
 import re
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from conftest import ADMIN, OTHER_USER, USER, login
+from utils.maintenance import windows
 
 
 @pytest.fixture
@@ -232,3 +234,55 @@ def test_alert_list_uses_opening_time_after_recent_notification(client, alerts):
     from app import humanize_time
     with client.application.test_request_context():
         assert humanize_time(now - timedelta(hours=48)) in html
+
+
+def test_csrf_token_outlives_one_hour(client, app, alerts, open_alert, monkeypatch):
+    app.config["WTF_CSRF_ENABLED"] = True
+    login(client)
+    token = re.search(r'name="csrf-token" content="([^"]+)"', client.get("/").get_data(as_text=True))[1]
+    real = time.time
+    monkeypatch.setattr(time, "time", lambda: real() + 9 * 3600)
+    response = client.post(f"/ack/{open_alert}", json={}, headers={"X-CSRFToken": token})
+    assert response.status_code == 200
+    assert client.post(f"/unack/{open_alert}", json={}).status_code == 400
+
+
+def _insert_open(alerts, count, **fields):
+    now = datetime.now(timezone.utc)
+    alerts.insert_many([{
+        "incident_id": f"{fields.get('name', 'n')}-{i}", "name": "n", "state": "open", "severity": "Critical",
+        "severity_number": 5, "summary": "s", "url": "http://x", "labels": {}, "update_at": now, **fields,
+    } for i in range(count)])
+
+
+def _rows(html):
+    return html.count('<tr class="alert-row')
+
+
+def test_list_says_when_there_are_more_alerts(client, alerts):
+    login(client)
+    _insert_open(alerts, 105)
+    html = client.get("/alerts").get_data(as_text=True)
+    assert _rows(html) == 100
+    assert "Showing 100 of 105 active alerts" in html and 'hx-get="/alerts?limit=200"' in html
+
+    html = client.get("/alerts?limit=200").get_data(as_text=True)
+    assert _rows(html) == 105 and "Showing" not in html
+    # The automatic refresh keeps the larger list.
+    assert 'hx-get="/alerts?limit=200"' in html
+
+
+def test_alerts_in_maintenance_do_not_take_the_place_of_active_ones(client, alerts):
+    windows.delete_many({})
+    now = datetime.now(timezone.utc)
+    windows.insert_one({"title": "W", "starts_at": now - timedelta(hours=1), "ends_at": now + timedelta(hours=1),
+                        "rules": [{"env": "test"}], "entry_ids": [], "created_by": "a@example.com"})
+    try:
+        _insert_open(alerts, 120, name="held", labels={"env": "test"})
+        _insert_open(alerts, 3, name="active", severity="Info", severity_number=2)
+        login(client)
+        html = client.get("/alerts").get_data(as_text=True)
+    finally:
+        windows.delete_many({})
+    assert html.count('id="alert-active-') == 3
+    assert "120 alerts in maintenance" in html

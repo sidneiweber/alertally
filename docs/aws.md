@@ -113,6 +113,9 @@ summary.
 
 - The incident is identified by the alarm + the time of the state change. If SNS
   redelivers the same message, it lands on the same incident and isn't counted twice.
+- SNS can deliver out of order. Alertally compares `StateChangeTime`: an `ALARM` that
+  arrives after the `OK` that ended it is stored as closed, and a late `OK` does not
+  close a newer alarm.
 - Messages on the topic that aren't CloudWatch alarms are ignored with `200`, so SNS
   doesn't keep retrying.
 - Composite alarms work. Since they have no metric, they have no metric labels.

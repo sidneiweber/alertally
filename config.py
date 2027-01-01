@@ -27,6 +27,9 @@ class Config:
         "dev-insecure-secret-key" if DISABLE_GOOGLE_LOGIN else None
     )
     SESSION_COOKIE_SAMESITE = "Lax"
+    # O token CSRF vale enquanto durar a sessão. O padrão (1 hora) quebrava o ACK
+    # em telas que ficam abertas o dia todo.
+    WTF_CSRF_TIME_LIMIT = None
     # Trata toda requisição como HTTPS, mesmo que chegue por HTTP de um proxy
     # reverso que termina o TLS. Assim o retorno do login do Google e os links
     # gerados pelo app usam https://.

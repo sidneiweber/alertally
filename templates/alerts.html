@@ -1,6 +1,19 @@
 {% from 'includes/source_icon.html' import source_icon %}
+{% macro more_row() %}
+{% if total > alerts|length %}
+<tr class="alerts-more">
+    <td colspan="8">
+        {{ _('Showing %(shown)d of %(total)d active alerts, most severe first.', shown=alerts|length, total=total) }}
+        {% if limit < max_listed %}
+        <button type="button" class="btn btn-sm" hx-get="/alerts?limit={{ next_limit }}"
+                hx-target="#alerts-tbody" hx-swap="outerHTML">{{ _('Show more') }}</button>
+        {% endif %}
+    </td>
+</tr>
+{% endif %}
+{% endmacro %}
 <tbody id="alerts-tbody"
-       hx-get="/alerts"
+       hx-get="/alerts{% if limit > 100 %}?limit={{ limit }}{% endif %}"
        hx-trigger="every 5s"
        hx-swap="outerHTML">
 {% for window in windows %}
@@ -23,14 +36,15 @@
 {% endif %}
 {% for alert in alerts + held %}
 {% if held and loop.index0 == alerts|length %}
+{{ more_row() }}
 <tr class="maintenance-toggle">
     <td colspan="8">
         <button type="button" class="btn btn-sm" aria-expanded="false" onclick="toggleMaintenance(this)">
             <i data-feather="chevron-right" class="icon-xs" aria-hidden="true"></i>
-            {{ ngettext('%(num)d alert in maintenance', '%(num)d alerts in maintenance', held|length) }}
+            {{ ngettext('%(num)d alert in maintenance', '%(num)d alerts in maintenance', held_rows|length) }}
         </button>
         <span class="text-muted small">
-            {% for group in held|groupby('severity_number')|reverse %}{{ group.list[0].severity|severity_label }}: {{ group.list|length }}{% if not loop.last %} · {% endif %}{% endfor %}
+            {% for group in held_rows|groupby('severity_number')|reverse %}{{ group.list[0].severity|severity_label }}: {{ group.list|length }}{% if not loop.last %} · {% endif %}{% endfor %}
         </span>
     </td>
 </tr>
@@ -154,4 +168,5 @@
     </td>
 </tr>
 {% endfor %}
+{% if not held %}{{ more_row() }}{% endif %}
 </tbody>
