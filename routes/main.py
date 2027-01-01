@@ -1,3 +1,4 @@
+from collections import Counter
 from urllib.parse import urlparse
 
 from flask import Blueprint, make_response, redirect, render_template, request
@@ -9,6 +10,7 @@ from config import Config
 from utils.i18n import LANG_COOKIE, LANGUAGES, current_language
 from utils import report_metrics
 from babel.dates import get_day_names
+from pytz import UTC, timezone
 
 main_bp = Blueprint('main', __name__)
 
@@ -35,24 +37,16 @@ def set_language(code):
     return resp
 
 
-def _daily_counts(start, end, scope):
-    """Contagem de alertas por dia entre start e end, com zero nos dias vazios."""
-    rows = alerts.aggregate([
-        {"$match": {**scope, "update_at": {"$gte": start, "$lt": end}}},
-        {"$group": {
-            "_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$update_at"}},
-            "count": {"$sum": 1}
-        }}
-    ])
-    counts = {row["_id"]: row["count"] for row in rows}
+def _daily_counts(docs, start, end):
+    """Alertas por dia entre start e end, no fuso configurado, com zero nos dias vazios."""
+    tz = timezone(Config.TIMEZONE)
+    updates = [UTC.localize(at) if at.tzinfo is None else at for at in (doc["update_at"] for doc in docs)]
+    counts = Counter(at.astimezone(tz).date() for at in updates if start <= at < end)
 
+    day, last = start.astimezone(tz).date(), end.astimezone(tz).date()
     days = []
-    day = start
-    while day <= end:
-        days.append({
-            "_id": {"year": day.year, "month": day.month, "day": day.day},
-            "count": counts.get(day.strftime("%Y-%m-%d"), 0)
-        })
+    while day <= last:
+        days.append({"_id": {"year": day.year, "month": day.month, "day": day.day}, "count": counts[day]})
         day += timedelta(days=1)
     return days
 
@@ -75,7 +69,7 @@ def reports():
     include_maintenance = request.args.get('maintenance') == '1'
     scope = {} if include_maintenance else {"maintenance_id": {"$exists": False}}
 
-    now = datetime.now()
+    now = datetime.now(UTC)
     limit_date = now - timedelta(days=days)
     previous_limit_date = limit_date - timedelta(days=days)
 
@@ -145,15 +139,16 @@ def reports():
         change_percent = 100 if current_period_count > 0 else 0
         change_amount = current_period_count
 
+    history_docs = list(alerts.find({**scope, "update_at": {"$gte": previous_limit_date}},
+                                    report_metrics.PROJECTION))
+
     # Tendência diária do período atual e do anterior (dados reais dos dois),
     # incluindo dias sem alertas
-    current_daily = _daily_counts(limit_date, now, scope)
-    previous_daily = _daily_counts(previous_limit_date, limit_date, scope)
+    current_daily = _daily_counts(history_docs, limit_date, now)
+    previous_daily = _daily_counts(history_docs, previous_limit_date, limit_date)
     previous_daily = (previous_daily + [{"count": 0}] * len(current_daily))[:len(current_daily)]
 
     # Tempo de resposta, alertas ruidosos e horário de abertura (pelo histórico)
-    history_docs = list(alerts.find({**scope, "update_at": {"$gte": previous_limit_date}},
-                                    report_metrics.PROJECTION))
     response = report_metrics.response_times(history_docs, limit_date, now)
     previous_response = report_metrics.response_times(history_docs, previous_limit_date, limit_date)
     response['ack_change'] = report_metrics.change(response['ack'], previous_response['ack'])

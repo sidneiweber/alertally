@@ -54,12 +54,13 @@ docker compose -f docker-compose.dev.yaml up --build
 
 - App at <http://localhost:5000>, **without Google sign-in** (fixed user `local@example.com`, admin).
 - MongoDB at `localhost:27017`.
-- The code is mounted into the container, so saving a file reloads the app.
+- The code is copied into the image: run the command again after changing a file. To reload on save
+  instead, uncomment the `volumes` lines of the `web` service in `docker-compose.dev.yaml`.
 
 A `.env` file is optional in dev mode. Use one to test webhooks with
 authentication (`ALERTMANAGER_TOKEN`, `AWS_SNS_*`, `GCP_WEBHOOK_*`).
 
-> **Fedora / SELinux:** the volume uses `.:/app:z` so the container can read the
+> **Fedora / SELinux:** that volume uses `.:/app:z` so the container can read the
 > project folder. Without `:z`, the app fails with `Error: Could not import 'app'`.
 
 ### Sending a test alert

@@ -232,6 +232,17 @@ def _close_previous_alertmanager_occurrences(fingerprint, starts_at, incident_id
             )
 
 
+def _valid_alertmanager(payload):
+    """Check the whole batch first, so a bad alert never leaves it half stored."""
+    batch = payload.get('alerts') if isinstance(payload, dict) else None
+    return isinstance(batch, list) and all(
+        isinstance(alert, dict)
+        and all(isinstance(alert.get(field) or {}, dict) for field in ('labels', 'annotations'))
+        and all(isinstance(alert.get(field) or '', str) for field in ('fingerprint', 'startsAt'))
+        for alert in batch
+    )
+
+
 @alerts_bp.route('/alertmanager', methods=['POST'])
 def parse_alertmanager():
     request_id = uuid4().hex
@@ -242,7 +253,7 @@ def parse_alertmanager():
         return refused
 
     payload = request.get_json(silent=True)
-    if not payload or 'alerts' not in payload:
+    if not _valid_alertmanager(payload):
         am_logger.warning('Alertmanager invalid payload request_id=%s', request_id)
         return jsonify({'error': 'Invalid Alertmanager payload'}), 400
 
@@ -258,8 +269,8 @@ def parse_alertmanager():
 
     processed = []
     for am_alert in payload['alerts']:
-        labels = am_alert.get('labels', {})
-        annotations = am_alert.get('annotations', {})
+        labels = am_alert.get('labels') or {}
+        annotations = am_alert.get('annotations') or {}
 
         fingerprint = am_alert.get('fingerprint')
         if not fingerprint:
@@ -268,7 +279,7 @@ def parse_alertmanager():
 
         # fingerprint identifica o conjunto de labels; startsAt diferencia cada
         # ocorrência, para que um alerta que dispara de novo vire um novo incidente
-        starts_at = am_alert.get('startsAt', '')
+        starts_at = am_alert.get('startsAt') or ''
         incident_id = f"am-{fingerprint}-{starts_at}".replace(':', '').replace('.', '')
 
         severity = _alertmanager_severity(labels)
@@ -470,7 +481,7 @@ def ack_alert(incident_id):
         now = datetime.now(tz=timezone(Config.TIMEZONE))
         # The ack_by condition makes the first of two simultaneous clicks win.
         result = alerts.update_one(
-            {'incident_id': incident_id, 'ack_by': None},
+            {'incident_id': incident_id, 'state': 'open', 'ack_by': None},
             {'$set': {
                 'ack_by': user.get('email'),
                 'ack_by_name': user.get('name'),
@@ -480,6 +491,8 @@ def ack_alert(incident_id):
         )
         if not result.modified_count:
             current = alerts.find_one({'incident_id': incident_id}) or alert
+            if current.get('state') != 'open':
+                return jsonify({'error': _('This alert is already closed.')}), 400
             return jsonify({'error': _('Alert already acknowledged by %(name)s',
                                        name=current.get('ack_by_name') or _('someone'))}), 400
 

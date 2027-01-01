@@ -455,3 +455,17 @@ def test_aws_rejects_bad_signature(client, alerts, sns_signer, changes):
 
 def test_aws_rejects_unsigned_message(client, alerts, sns_signer):
     assert client.post("/aws", **sns(alarm("ALARM"))).status_code == 403
+
+
+@pytest.mark.parametrize("batch", [
+    None, "x", [None], [{"fingerprint": "a", "labels": "x"}], [{"fingerprint": 5}],
+    [{"fingerprint": "ok", "labels": {"alertname": "A"}}, {"fingerprint": "b", "startsAt": 1}],
+])
+def test_alertmanager_refuses_malformed_batches(client, alerts, batch):
+    assert client.post("/alertmanager", json={"alerts": batch}).status_code == 400
+    assert alerts.count_documents({}) == 0
+
+
+def test_alertmanager_accepts_null_labels(client, alerts):
+    payload = {"alerts": [{"status": "firing", "fingerprint": "n", "labels": None, "annotations": None}]}
+    assert client.post("/alertmanager", json=payload).json["processed"] == 1
