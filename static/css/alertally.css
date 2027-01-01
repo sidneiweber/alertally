@@ -656,3 +656,20 @@ body.alertally .heatmap-cell {
 }
 body.alertally .heatmap-cell.empty { background: var(--al-surface-2); }
 body.alertally .heatmap-hours span { font: 400 10px var(--al-mono); color: var(--al-muted); }
+
+/* ---------- monitores de sites ---------- */
+.operations .monitor-up { color: var(--al-resolved); border-color: var(--al-resolved); }
+.operations .monitor-down { color: var(--al-critical); border-color: var(--al-critical); font-weight: 600; }
+.operations .monitor-failing { color: var(--al-signal); border-color: var(--al-signal); }
+.operations .monitor-card-down { border-inline-start-color: var(--al-critical); }
+.operations .monitor-card-failing { border-inline-start-color: var(--al-signal); }
+.operations .monitor-card-pending,
+.operations .monitor-card-paused { border-inline-start-color: var(--al-muted); }
+.operations .monitor-url { overflow-wrap: anywhere; }
+.operations .monitor-strip { display: flex; gap: 3px; height: 28px; }
+.operations .monitor-strip > span { flex: 0 1 10px; border-radius: 3px; background: var(--al-resolved); }
+/* Mais baixa além de vermelha: a falha não depende só da cor. */
+.operations .monitor-strip > .failed { background: var(--al-critical); height: 50%; align-self: flex-end; }
+.operations .monitor-stats { display: flex; flex-wrap: wrap; gap: .75rem 2rem; }
+.operations .monitor-stats dt { color: var(--al-muted); font-size: .82rem; font-weight: 400; }
+.operations .monitor-stats dd { margin: 0; font: 500 1.1rem var(--al-mono); }

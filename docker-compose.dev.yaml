@@ -7,7 +7,7 @@ services:
     command: flask --app app run --host 0.0.0.0 --port 5000 --debug
     ports:
       - "5000:5000"
-    volumes:
+    #volumes:
       #- .:/app:z        # recarrega o código ao salvar (:z = SELinux)
     environment:
       - MONGO_URL=mongo
@@ -16,6 +16,20 @@ services:
       - PYTHONUNBUFFERED=1
       - ALLOW_UNAUTHENTICATED_WEBHOOKS=true
     # Variáveis opcionais (ALERTMANAGER_TOKEN, AWS_SNS_*...)
+    env_file:
+      - path: .env
+        required: false
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  # Verifica os sites cadastrados em /monitors
+  monitor:
+    build: .
+    command: python monitor_worker.py
+    environment:
+      - MONGO_URL=mongo
+      - PYTHONUNBUFFERED=1
     env_file:
       - path: .env
         required: false

@@ -1,0 +1,74 @@
+{% extends 'operations.html' %}
+{% from 'operations_macros.html' import alert_list, csrf %}
+{% from 'monitors/macros.html' import check_result, monitor_status, uptime_percent, worker_warning %}
+{% set page_title = monitor.name %}
+{% block content %}
+<a href="{{ url_for('monitors.index') }}">{{ _('Monitors') }}</a>
+<div class="page-head mb-3">
+    <h1>{{ monitor.name }}</h1>
+    {% if can_manage_monitors() %}
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-primary" href="{{ url_for('monitors.edit', monitor_id=monitor._id) }}">{{ _('Edit') }}</a>
+        <form method="post" action="{{ url_for('monitors.set_enabled', monitor_id=monitor._id) }}">
+            {{ csrf() }}
+            <input type="hidden" name="enabled" value="{{ '0' if monitor.enabled else '1' }}">
+            <button class="btn btn-outline-primary" type="submit">{{ _('Pause') if monitor.enabled else _('Resume') }}</button>
+        </form>
+        <form method="post" action="{{ url_for('monitors.delete', monitor_id=monitor._id) }}"
+              data-confirm="{{ _('Delete this monitor and its check history?') }}"
+              onsubmit="return confirm(this.dataset.confirm)">
+            {{ csrf() }}
+            <button class="btn btn-outline-danger" type="submit">{{ _('Delete') }}</button>
+        </form>
+    </div>
+    {% endif %}
+</div>
+{% if stopped %}{{ worker_warning() }}{% endif %}
+<section class="ops-panel mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        {{ monitor_status(monitor) }}
+        <a class="monitor-url" href="{{ monitor.url }}" target="_blank" rel="noopener noreferrer">{{ monitor.url }}</a>
+    </div>
+    <p class="small text-muted mb-3">
+        {{ _('Every %(interval)s · timeout %(timeout)s · expects HTTP %(status)s', interval=monitor.interval|duration, timeout=monitor.timeout|duration, status=monitor.expected_status) }}
+        · {{ ngettext('alert after %(num)d failure', 'alert after %(num)d failures in a row', monitor.failure_threshold) }}
+        · {{ monitor.severity|severity_label }}{% if monitor.service %} · {{ monitor.service }}{% endif %}
+    </p>
+    {% if strip %}
+    <div class="monitor-strip mb-3" role="img" aria-label="{{ _('Most recent checks, oldest first') }}">
+        {% for check in strip %}<span class="{{ 'ok' if check.ok else 'failed' }}" title="{{ check.at|operation_time }} · {{ check_result(check) }}"></span>{% endfor %}
+    </div>
+    {% endif %}
+    <dl class="monitor-stats mb-0">
+        {% for days, stats in periods %}
+        <div><dt>{{ _('Uptime, 24 h') if days == 1 else _('Uptime, %(days)d days', days=days) }}</dt><dd>{{ uptime_percent(stats) }}</dd></div>
+        {% endfor %}
+        {% set day = periods[0][1] %}
+        <div><dt>{{ _('Average response, 24 h') }}</dt>
+            <dd>{% if day and day.response_ms is not none %}{{ fmt_number(day.response_ms) }} ms{% else %}—{% endif %}</dd></div>
+    </dl>
+</section>
+<div class="row g-3">
+    <div class="col-xl-6">
+        <section class="ops-panel">
+            <h2>{{ _('Recent checks') }}</h2>
+            <ul class="ops-list list-unstyled mb-0">
+                {% for check in recent %}
+                <li class="d-flex flex-wrap justify-content-between gap-2">
+                    <span class="{{ '' if check.ok else 'ops-impact' }}">{{ check_result(check) }}</span>
+                    <small class="text-muted">{{ check.at|operation_time }}</small>
+                </li>
+                {% else %}
+                <li class="text-muted">{{ _('No checks yet.') }}</li>
+                {% endfor %}
+            </ul>
+        </section>
+    </div>
+    <div class="col-xl-6">
+        <section class="ops-panel">
+            <h2>{{ _('Alerts from this monitor') }}</h2>
+            {{ alert_list(alerts) }}
+        </section>
+    </div>
+</div>
+{% endblock %}

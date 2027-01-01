@@ -1,4 +1,7 @@
+from datetime import datetime
+
 from pymongo.errors import DuplicateKeyError
+from pytz import timezone
 
 from utils.helpers import alerts
 from utils.maintenance import mark_maintenance
@@ -7,6 +10,22 @@ from utils.service_discovery import ensure_service
 
 def alert_event(kind, at, actor=None):
     return {'kind': kind, 'at': at, 'actor': actor}
+
+
+def incident_opened_at(incident_id, raw, now):
+    """Prefer the source's start time; keep legacy first-seen time as fallback."""
+    try:
+        if isinstance(raw, (int, float)):
+            return datetime.fromtimestamp(raw, tz=timezone('UTC'))
+        started = datetime.fromisoformat(raw.replace('Z', '+00:00'))
+        if started.tzinfo is not None:
+            return started
+    except (ValueError, TypeError, AttributeError, OverflowError, OSError):
+        pass
+    previous = alerts.find_one({'incident_id': incident_id}, {'opened_at': 1, 'update_at': 1})
+    if previous:
+        return previous.get('opened_at') or previous.get('update_at') or now
+    return now
 
 
 def store_alert(alert_id, data, opened_at):

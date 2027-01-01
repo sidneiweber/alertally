@@ -1,0 +1,24 @@
+{% macro monitor_status(monitor) %}
+{% set value = monitor.status if monitor.enabled else 'paused' %}
+<span class="ops-status monitor-{{ value }}">
+    {{ {'up': _('Up'), 'down': _('Down'), 'failing': _('Failing'), 'pending': _('Waiting for check'),
+        'paused': _('Paused')}[value] }}
+</span>
+{% endmacro %}
+
+{% macro check_result(check) -%}
+{%- if check.error == 'status' %}{{ _('Unexpected status: HTTP %(code)d', code=check.status_code) }}
+{%- elif check.error %}{{ {'timeout': _('No response in time'), 'tls': _('TLS certificate error'),
+    'connection': _('Could not connect'), 'redirects': _('Too many redirects'),
+    'invalid': _('Invalid response')}[check.error] }}
+{%- else %}HTTP {{ check.status_code }} · {{ fmt_number(check.response_ms) }} ms{% endif -%}
+{%- endmacro %}
+
+{# Rounded down, so 100% always means that no check failed. #}
+{% macro uptime_percent(stats) -%}
+{{ fmt_percent((stats.ratio * 10000)|round(0, 'floor') / 10000, 2) if stats else '—' }}
+{%- endmacro %}
+
+{% macro worker_warning() %}
+<div class="alert alert-danger" role="alert">{{ _('The monitor worker is not running, so no site is being checked. Start the "monitor" service.') }}</div>
+{% endmacro %}

@@ -1,0 +1,34 @@
+{% extends 'operations.html' %}
+{% from 'monitors/macros.html' import check_result, monitor_status, uptime_percent, worker_warning %}
+{% set page_title = _('Monitors') %}
+{% block content %}
+<div class="page-head mb-4">
+    <h1>{{ page_title }}</h1>
+    {% if can_manage_monitors() %}
+    <a class="btn btn-primary" href="{{ url_for('monitors.edit') }}">{{ _('New monitor') }}</a>
+    {% endif %}
+</div>
+{% if stopped %}{{ worker_warning() }}{% endif %}
+{% if monitors %}
+<ul class="ops-card-grid list-unstyled mb-0">
+    {% for monitor in monitors %}
+    <li class="ops-card monitor-card-{{ monitor.status if monitor.enabled else 'paused' }}">
+        <a class="fw-bold ops-card-title" href="{{ url_for('monitors.detail', monitor_id=monitor._id) }}">{{ monitor.name }}</a>
+        <div class="small text-muted">{{ monitor.url }}</div>
+        {% if monitor.last_check %}
+        <div class="small">{{ check_result(monitor.last_check) }}
+            <span class="text-muted">· {{ monitor.last_check.at|humanize_time }}</span></div>
+        {% endif %}
+        <div class="d-flex flex-wrap gap-2 mt-auto pt-2">
+            {{ monitor_status(monitor) }}
+            {% if monitor.day %}<span class="ops-status">{{ _('%(value)s in 24 h', value=uptime_percent(monitor.day)) }}</span>{% endif %}
+        </div>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<section class="ops-panel">
+    <p class="text-muted mb-0">{{ _('No monitors yet. Add a site to check it periodically and open an alert when it fails.') }}</p>
+</section>
+{% endif %}
+{% endblock %}

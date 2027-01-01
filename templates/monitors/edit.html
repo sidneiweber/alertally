@@ -1,0 +1,53 @@
+{% extends 'operations.html' %}
+{% from 'operations_macros.html' import csrf %}
+{% set page_title = _('Edit monitor') if monitor else _('New monitor') %}
+{% block content %}
+<a href="{{ url_for('monitors.index') }}">{{ _('Monitors') }}</a>
+<div class="page-head mb-4"><h1>{{ page_title }}</h1></div>
+<form method="post" class="ops-panel ops-form">
+    {{ csrf() }}
+    <div class="mb-3">
+        <label class="form-label" for="name">{{ _('Name') }}</label>
+        <input class="form-control" id="name" name="name" value="{{ form.name }}" required maxlength="120">
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="url">URL</label>
+        <input class="form-control mono" id="url" name="url" type="url" value="{{ form.url }}" required maxlength="2000"
+               aria-describedby="url-help">
+        <p id="url-help" class="small text-muted mt-1 mb-0">{{ _('Everyone who can sign in sees this URL. The site is requested from the Alertally server, so internal addresses also work.') }}</p>
+    </div>
+    <div class="row">
+        {% for field, label in [('interval', _('Interval (seconds)')), ('timeout', _('Timeout (seconds)')),
+                                ('failure_threshold', _('Failures before alerting'))] %}
+        <div class="col-md-4 mb-3">
+            <label class="form-label" for="{{ field }}">{{ label }}</label>
+            <input class="form-control" id="{{ field }}" name="{{ field }}" type="number" value="{{ form[field] }}"
+                   min="{{ limits[field][0] }}" max="{{ limits[field][1] }}" required>
+        </div>
+        {% endfor %}
+    </div>
+    <div class="row">
+        <div class="col-md-6 mb-3">
+            <label class="form-label" for="expected_status">{{ _('Expected HTTP status') }}</label>
+            <input class="form-control mono" id="expected_status" name="expected_status" value="{{ form.expected_status }}"
+                   required maxlength="100" aria-describedby="status-help">
+            <p id="status-help" class="small text-muted mt-1 mb-0">{{ _('Codes or ranges separated by commas, such as 200-299,401. Redirects are followed first.') }}</p>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label" for="severity">{{ _('Severity') }}</label>
+            <select class="form-select" id="severity" name="severity">
+                {% for value in severities %}
+                <option value="{{ value }}" {% if value == form.severity %}selected{% endif %}>{{ value|severity_label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="service">{{ _('Service (optional)') }}</label>
+        <input class="form-control" id="service" name="service" value="{{ form.service }}" maxlength="120"
+               placeholder="orders-api" aria-describedby="service-help">
+        <p id="service-help" class="small text-muted mt-1 mb-0">{{ _('Sent as the service label of the alert, which links it to the catalog and to maintenance windows.') }}</p>
+    </div>
+    <button class="btn btn-primary" type="submit">{{ _('Save') }}</button>
+</form>
+{% endblock %}
