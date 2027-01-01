@@ -1,7 +1,7 @@
 """Runs the site monitors: python monitor_worker.py
 
 A process of its own, so the number of web workers does not change how often
-each site is checked.
+each site is checked. It also deletes old alerts when ALERT_RETENTION_DAYS is set.
 """
 import logging
 import signal
@@ -16,6 +16,8 @@ load_dotenv()
 
 from pymongo.errors import PyMongoError  # noqa: E402
 
+from config import Config  # noqa: E402
+from utils.alert_retention import delete_old_alerts  # noqa: E402
 from utils.monitors import (  # noqa: E402
     beat, certificate_due, claim_due, read_certificate_expiry, record_certificate, record_check, run_check,
 )
@@ -23,6 +25,7 @@ from utils.monitors import (  # noqa: E402
 CONCURRENCY = 20
 TICK_SECONDS = 1
 BEAT_SECONDS = 10
+CLEANUP_SECONDS = 3600
 logger = logging.getLogger('alertally.monitor')
 
 
@@ -40,8 +43,17 @@ def check_monitor(monitor):
         logger.exception('Could not check monitor %s', monitor['_id'])
 
 
+def clean_up():
+    try:
+        deleted = delete_old_alerts(datetime.now(UTC))
+        if deleted:
+            logger.info('Deleted %s alerts closed for more than %s days', deleted, Config.ALERT_RETENTION_DAYS)
+    except Exception:
+        logger.exception('Could not delete old alerts')
+
+
 def run(stop):
-    last_beat = None
+    last_beat = last_cleanup = None
     pending = set()
     with ThreadPoolExecutor(CONCURRENCY) as pool:
         while not stop.is_set():
@@ -50,6 +62,11 @@ def run(stop):
                 if last_beat is None or (now - last_beat).total_seconds() >= BEAT_SECONDS:
                     beat(now)
                     last_beat = now
+                if Config.ALERT_RETENTION_DAYS and (
+                        last_cleanup is None or (now - last_cleanup).total_seconds() >= CLEANUP_SECONDS):
+                    # In the pool, so a long cleanup does not delay the checks.
+                    pool.submit(clean_up)
+                    last_cleanup = now
                 pending = {future for future in pending if not future.done()}
                 # Claim only what can start now; the rest stays due.
                 while len(pending) < CONCURRENCY and not stop.is_set():

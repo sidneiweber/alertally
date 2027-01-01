@@ -130,6 +130,7 @@ Everything comes from environment variables (the `.env` file). See
 | `CATALOG_AUTO_CREATE` | No | Create catalog services from that label automatically (default `true`). |
 | `MAINTENANCE_MAX_HOURS` | No | Longest maintenance window an admin can create, in hours (default `24`). |
 | `MONITOR_RETENTION_DAYS` | No | Days to keep the result of each site check (default `30`). |
+| `ALERT_RETENTION_DAYS` | No | Delete alerts closed for more than this many days, such as `365` (default `0`: keep forever). Open alerts and alerts linked to an incident are always kept. Runs hourly in the monitor worker. Deleted alerts also leave the history and the reports, which look back up to 120 days. |
 | `CATALOG_STALE_DAYS` | No | Days without alerts before a service is flagged as having no recent activity (default `30`). |
 | `FORCE_HTTPS` | No | Treat every request as HTTPS when TLS ends at a reverse proxy. Fixes the Google sign-in returning to `http://`. Also turns on `SESSION_COOKIE_SECURE` unless that is set (default `false`). |
 | `SESSION_COOKIE_SECURE` | No | `true` when served only over HTTPS (default: the value of `FORCE_HTTPS`). |
@@ -153,7 +154,7 @@ turns this off; use it only on a private network.
 
 ```
 app.py            # creates the Flask app, registers blueprints, CSRF and i18n
-monitor_worker.py # process that checks the sites in /monitors
+monitor_worker.py # process that checks the sites in /monitors and deletes old alerts
 config.py         # configuration read from the environment
 docs/             # integration guides (Alertmanager, AWS) and i18n
 routes/
