@@ -596,8 +596,13 @@ body.alertally .btn-signal:focus-visible { outline: 2px solid var(--al-text); ou
 .operations summary { color: var(--al-signal); cursor: pointer; }
 
 /* Serviço e dono do alerta, vindos do catálogo */
-.alert-context { margin-top: .15rem; overflow-wrap: anywhere; }
-.alert-context a { color: var(--al-signal); }
+.alert-context,
+.alert-recurrence { margin-top: .15rem; overflow-wrap: anywhere; }
+.alert-context a,
+.alert-recurrence a { color: var(--al-signal); }
+
+.alert-recurrence { white-space: normal; }
+.alert-actions { flex-wrap: wrap; }
 
 /* Janelas de manutenção na lista de alertas */
 .maintenance-banner td {
@@ -606,15 +611,18 @@ body.alertally .btn-signal:focus-visible { outline: 2px solid var(--al-text); ou
     border-inline-start: 3px solid var(--al-signal);
 }
 .maintenance-banner a { color: var(--al-signal); margin-inline-start: .5rem; }
-.maintenance-toggle td,
+.section-toggle td,
 .alerts-more td { background: var(--al-surface-2); }
-.maintenance-toggle .btn,
+.section-toggle .btn,
 .alerts-more .btn { color: var(--al-text); font-weight: 600; }
 #stale-warning .alert-link { color: var(--al-signal); }
-.maintenance-toggle .feather { transition: transform .15s ease; }
-table.show-maintenance .maintenance-toggle .feather { transform: rotate(90deg); }
-table:not(.show-maintenance) tr.maintenance-row { display: none; }
-tr.maintenance-row { opacity: .75; }
+.section-toggle .feather { transition: transform .15s ease; }
+.section-toggle [aria-expanded="true"] .feather { transform: rotate(90deg); }
+table:not(.show-maintenance) tr.maintenance-row,
+table:not(.show-snoozed) tr.snoozed-row { display: none; }
+tr.maintenance-row,
+tr.snoozed-row { opacity: .75; }
+.alerts-more a { color: var(--al-signal); }
 
 /* severidade compacta: legenda em linha sob a barra */
 body.alertally .sev-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--al-text-2); }

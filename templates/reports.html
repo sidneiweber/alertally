@@ -1,3 +1,4 @@
+{% from 'includes/filters.html' import filter_select -%}
 <!DOCTYPE html>
 <html lang="{{ html_lang }}">
 
@@ -83,21 +84,39 @@
                 </div>
                 <nav class="period-switch" aria-label="{{ _('Period') }}">
                     {% for value in options %}
-                    <a href="{{ url_for('main.reports', days=value, maintenance=1 if include_maintenance else None) }}"
+                    <a href="{{ url_for('main.reports', days=value, maintenance=1 if include_maintenance else None, **filters) }}"
                        class="{% if days == value %}active{% endif %}"
                        {% if days == value %}aria-current="page"{% endif %}>{{ value }}d</a>
                     {% endfor %}
                 </nav>
             </div>
 
+            <div class="operations">
+                <form class="ops-panel history-filters mb-3" method="get" role="search" aria-label="{{ _('Filter the report') }}">
+                    <input type="hidden" name="days" value="{{ days }}">
+                    {% if include_maintenance %}<input type="hidden" name="maintenance" value="1">{% endif %}
+                    <div>
+                        <label class="form-label small" for="filter-alert">{{ _('Alert') }}</label>
+                        <input class="form-control" id="filter-alert" type="search" name="alert" list="alert-names"
+                               value="{{ filters.alert }}" maxlength="300" placeholder="{{ _('Full name or part of it') }}">
+                        <datalist id="alert-names">{% for name in alert_names %}<option value="{{ name }}"></option>{% endfor %}</datalist>
+                    </div>
+                    {{ filter_select('service', _('Service'), filters, service_options) }}
+                    <div class="d-flex flex-wrap gap-2 align-self-end">
+                        <button class="btn btn-primary" type="submit">{{ _('Filter') }}</button>
+                        {% if filters %}<a class="btn btn-outline-primary" href="{{ url_for('main.reports', days=days, maintenance=1 if include_maintenance else None) }}">{{ _('Clear') }}</a>{% endif %}
+                    </div>
+                </form>
+            </div>
+
             {% if maintenance_count or include_maintenance %}
             <p class="small text-muted mb-3">
                 {% if include_maintenance %}
                 {{ ngettext('Including %(num)d alert opened during maintenance windows.', 'Including %(num)d alerts opened during maintenance windows.', maintenance_count) }}
-                <a href="{{ url_for('main.reports', days=days) }}">{{ _('Leave them out') }}</a>
+                <a href="{{ url_for('main.reports', days=days, **filters) }}">{{ _('Leave them out') }}</a>
                 {% else %}
                 {{ ngettext('%(num)d alert opened during maintenance windows is left out.', '%(num)d alerts opened during maintenance windows are left out.', maintenance_count) }}
-                <a href="{{ url_for('main.reports', days=days, maintenance=1) }}">{{ _('Include them') }}</a>
+                <a href="{{ url_for('main.reports', days=days, maintenance=1, **filters) }}">{{ _('Include them') }}</a>
                 {% endif %}
             </p>
             {% endif %}

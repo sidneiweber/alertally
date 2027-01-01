@@ -22,6 +22,13 @@ Spanish (see [docs/i18n.md](docs/i18n.md)).
   appears when it stops refreshing.
 - Labels use a compact, scrollable area so alerts with many labels stay readable.
   When present, `resource` and `service` appear first with visual emphasis.
+- **Filters**: the list can be filtered by severity, catalog service, owner and ACK. The filters stay in the address,
+  so a filtered list can be bookmarked or shared.
+- **Recurrence**: each alert shows how many times it fired in the last 30 days and how long it usually lasts, with a
+  link to those firings. Firings are of the same alert when the name, source and identifying labels (such as
+  `service`, `instance` or `namespace`) match.
+- **Snooze**: takes an alert out of the list and the counter for 1 hour, 4 hours or until 9 am the next day, with a
+  reason. It comes back if it is still open, and a new firing ends the snooze. Anyone who can sign in can snooze.
 - **ACK**: shows who is handling an alert. Admins can remove other people's ACKs. An alert that fires again starts without an ACK.
 - **Close alert**: admins only. Alerts also close on their own when the source reports them as resolved.
 - **Service catalog** (`/catalog`): link technical services to alert labels and group them into shared views.
@@ -31,7 +38,7 @@ Spanish (see [docs/i18n.md](docs/i18n.md)).
 - **Monitors** (`/monitors`): admins register sites to check periodically. A site that keeps failing opens an alert, which closes when the site recovers. HTTPS sites also get a warning before the certificate expires. See [docs/monitors.md](docs/monitors.md).
 - **Alert history** (`/history`): open and closed alerts, with search by text or `label=value` and filters by
   period, state, severity, source and service.
-- **Reports** (`/reports`): most frequent alerts and daily counts over the last 1, 7, 15, 30 or 60 days.
+- **Reports** (`/reports`): most frequent alerts and daily counts over the last 1, 7, 15, 30 or 60 days, for everything or for one alert or catalog service.
 - Access control by email domain, email list or admin list.
 
 ## Screenshots

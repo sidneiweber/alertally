@@ -1,3 +1,4 @@
+{% from 'includes/filters.html' import filter_select -%}
 <!DOCTYPE html>
 <html lang="{{ html_lang }}">
 
@@ -48,10 +49,10 @@
         .table th:nth-child(2), .table td:nth-child(2) { width: 15%; }  /* Alert */
         .table th:nth-child(3), .table td:nth-child(3) { width: 8%; }   /* State */
         .table th:nth-child(4), .table td:nth-child(4) { width: 10%; }  /* ACK */
-        .table th:nth-child(5), .table td:nth-child(5) { width: 25%; }  /* Docs */
+        .table th:nth-child(5), .table td:nth-child(5) { width: 22%; }  /* Docs */
         .table th:nth-child(6), .table td:nth-child(6) { width: 12%; }  /* Opened At */
         .table th:nth-child(7), .table td:nth-child(7) { width: 15%; }  /* Labels */
-        .table th:nth-child(8), .table td:nth-child(8) { width: 7%; }   /* Options */
+        .table th:nth-child(8), .table td:nth-child(8) { width: 10%; }   /* Options */
         
         /* Text wrapping for specific columns */
         .table td:nth-child(2), /* Alert name */
@@ -123,6 +124,18 @@
                 <a href="/" class="alert-link">{{ _('Reload the page') }}</a>
             </div>
 
+            <div class="operations">
+                <form class="ops-panel history-filters mb-3" method="get" action="/" role="search"
+                      aria-label="{{ _('Filter alerts') }}" onchange="this.requestSubmit()">
+                    {{ filter_select('severity', _('Severity'), filters, severity_options) }}
+                    {{ filter_select('service', _('Service'), filters, service_options) }}
+                    {{ filter_select('owner', _('Owner'), filters, owner_options) }}
+                    {{ filter_select('ack', 'ACK', filters, [('none', _('No ACK')), ('mine', _('Acknowledged by me'))]) }}
+                    {% if filters %}<div class="align-self-end"><a class="btn btn-outline-primary" href="/">{{ _('Clear') }}</a></div>{% endif %}
+                    <noscript><button class="btn btn-primary" type="submit">{{ _('Filter') }}</button></noscript>
+                </form>
+            </div>
+
             <div class="row">
                 <div class="col-xl-12 col-lg-12 col-md-12 col-sm-12 col-12">
                     <div class="table-responsive alerts-card">
@@ -139,7 +152,7 @@
                                 <th scope="col">{{ _('Options') }}</th>
                             </tr>
                             </thead>
-                            <tbody hx-get="/alerts"
+                            <tbody id="alerts-tbody" hx-get="{{ url_for('alerts.alerts_list', **filters) }}"
                                    hx-trigger="load every 5s"
                                    hx-swap="outerHTML">
                             </tbody>
@@ -151,6 +164,31 @@
 
     </main>
 </div>
+</div>
+<div class="modal fade operations" id="snooze-modal" tabindex="-1" aria-labelledby="snooze-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content ops-panel" id="snooze-form">
+            <h2 id="snooze-title">{{ _('Snooze') }}</h2>
+            <p class="mono" id="snooze-name"></p>
+            <div class="mb-3">
+                <label class="form-label" for="snooze-until">{{ _('For how long') }}</label>
+                <select class="form-select" id="snooze-until" name="until">
+                    <option value="1h">{{ _('1 hour') }}</option>
+                    <option value="4h">{{ _('4 hours') }}</option>
+                    <option value="tomorrow">{{ _('Until tomorrow, 9 am') }}</option>
+                </select>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="snooze-reason">{{ _('Reason') }}</label>
+                <input class="form-control" id="snooze-reason" name="reason" required maxlength="300">
+                <p class="small text-muted mt-1 mb-0">{{ _('The alert leaves the list and the counter for everyone, and comes back at the chosen time if it is still open.') }}</p>
+            </div>
+            <div class="d-flex gap-2">
+                <button class="btn btn-primary" type="submit">{{ _('Snooze') }}</button>
+                <button class="btn btn-outline-primary" type="button" data-bs-dismiss="modal">{{ _('Cancel') }}</button>
+            </div>
+        </form>
+    </div>
 </div>
 <!-- Scripts -->
 <!-- Libs JS -->
@@ -268,6 +306,57 @@
         'ackAlert': _('Acknowledge alert'),
     }|tojson }};
 
+    function postAction(url, options = {}) {
+        return fetch(url, {
+            ...options,
+            method: 'POST',
+            redirect: 'manual',  // sessão expirada: não segue para o login do Google
+            headers: {
+                ...options.headers,
+                'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content,
+            },
+        }).then(response => {
+            // An expired session answers with a page (login or error), not JSON
+            const isJson = (response.headers.get('Content-Type') || '').includes('application/json');
+            return isJson ? response.json() : {error: response.status < 500 ? I18N.sessionError : I18N.requestError};
+        });
+    }
+
+    // Recarrega a lista já com os filtros e o tamanho atuais
+    function refreshAlerts() {
+        const tbody = document.getElementById('alerts-tbody');
+        htmx.ajax('GET', tbody.getAttribute('hx-get'), {target: tbody, swap: 'outerHTML'});
+        atualizarBadge();
+    }
+
+    function runSnooze(url, body) {
+        return postAction(url, {body}).then(data => {
+            showToast(data.success ? data.message : data.error || I18N.requestError, data.success ? 'success' : 'error');
+            if (data.success) refreshAlerts();
+            return data.success;
+        }).catch(() => showToast(I18N.connectionError, 'error'));
+    }
+
+    function openSnooze(link) {
+        const form = document.getElementById('snooze-form');
+        form.reset();
+        form.dataset.incident = link.dataset.incident;
+        document.getElementById('snooze-name').textContent = link.dataset.name;
+        bootstrap.Modal.getOrCreateInstance('#snooze-modal').show();
+    }
+
+    function unsnooze(incidentId) {
+        runSnooze(`/unsnooze/${incidentId}`);
+    }
+
+    document.getElementById('snooze-form').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const form = event.target;
+        runSnooze(`/snooze/${form.dataset.incident}`, new FormData(form)).then(done => {
+            if (done) bootstrap.Modal.getInstance('#snooze-modal').hide();
+        });
+    });
+
     function toggleAck(incidentId, action) {
         const url = `/${action}/${incidentId}`;
         const link = document.querySelector(`#ack-buttons-${incidentId} a`);
@@ -278,19 +367,7 @@
             link.style.opacity = '0.5';
         }
 
-        fetch(url, {
-            method: 'POST',
-            redirect: 'manual',  // sessão expirada: não segue para o login do Google
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content,
-            },
-        })
-        .then(response => {
-            // An expired session answers with a page (login or error), not JSON
-            const isJson = (response.headers.get('Content-Type') || '').includes('application/json');
-            return isJson ? response.json() : {error: response.status < 500 ? I18N.sessionError : I18N.requestError};
-        })
+        postAction(url, {headers: {'Content-Type': 'application/json'}})
         .then(data => {
             if (data.success) {
                 // Atualizar a interface sem recarregar a página
@@ -388,12 +465,11 @@
 </script>
 
 <script>
-    // Seção recolhida de alertas em manutenção: o estado fica na tabela, que
+    // Seções recolhidas (adiados e em manutenção): o estado fica na tabela, que
     // não é substituída pela atualização a cada 5s.
-    function toggleMaintenance(button) {
-        const table = button.closest('table');
-        table.classList.toggle('show-maintenance');
-        button.setAttribute('aria-expanded', table.classList.contains('show-maintenance'));
+    function toggleSection(button) {
+        const shown = button.closest('table').classList.toggle(`show-${button.dataset.section}`);
+        button.setAttribute('aria-expanded', shown);
     }
 
     // Aviso de lista desatualizada: duas atualizações seguidas com falha (erro do
@@ -425,10 +501,10 @@
 
     document.body.addEventListener('htmx:afterSwap', (event) => {
         if (event.target.id === "alerts-tbody") {
-            const toggle = event.target.querySelector('.maintenance-toggle button');
-            if (toggle) {
-                toggle.setAttribute('aria-expanded', event.target.closest('table').classList.contains('show-maintenance'));
-            }
+            event.target.querySelectorAll('.section-toggle button').forEach(toggle => {
+                const shown = event.target.closest('table').classList.contains(`show-${toggle.dataset.section}`);
+                toggle.setAttribute('aria-expanded', shown);
+            });
 
             // Feather Icons
             if (feather) {

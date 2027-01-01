@@ -14,6 +14,14 @@
 {% block content %}
 <div class="page-head mb-4"><h1>{{ page_title }}</h1></div>
 <form class="ops-panel history-filters mb-3" method="get" action="{{ url_for('history.index') }}" role="search">
+    {% if like %}
+    <p class="history-search small mb-0">
+        <input type="hidden" name="like" value="{{ filters.like }}">
+        {{ _('Only firings of this alert:') }} <b>{{ like.name }}</b>
+        {% for key, value in like_labels.items() %}<span class="label-kv"><b>{{ key }}</b>="{{ value }}"</span> {% endfor %}
+        <a href="{{ url_for('history.index') }}">{{ _('Show all alerts') }}</a>
+    </p>
+    {% endif %}
     <div class="history-search">
         <label class="form-label small" for="filter-q">{{ _('Search') }}</label>
         <input class="form-control" id="filter-q" type="search" name="q" value="{{ filters.q }}" maxlength="200"

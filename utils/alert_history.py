@@ -49,8 +49,8 @@ def _write_alert(alert_id, data, opened_at):
                         data['update_at'])
     transition = {**fields, '$push': {'history': event}}
     if state == 'open':
-        # The ACK belongs to the previous firing; the history still shows it.
-        transition['$unset'] = {'ack_by': '', 'ack_by_name': '', 'ack_at': ''}
+        # The ACK and the snooze belong to the previous firing; the history still shows them.
+        transition['$unset'] = {'ack_by': '', 'ack_by_name': '', 'ack_at': '', 'snooze': ''}
 
     while True:
         result = alerts.update_one({**identity, 'state': state}, fields)
