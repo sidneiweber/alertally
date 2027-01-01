@@ -58,6 +58,8 @@ class Config:
     MAINTENANCE_MAX_HOURS = int(os.environ.get("MAINTENANCE_MAX_HOURS", "24"))
     # Monitores de sites: por quantos dias guardar o resultado das verificações
     MONITOR_RETENTION_DAYS = max(1, int(os.environ.get("MONITOR_RETENTION_DAYS", "30")))
+    # Alertas fechados há mais dias que isso são apagados. 0 (padrão): guarda para sempre
+    ALERT_RETENTION_DAYS = max(0, int(os.environ.get("ALERT_RETENTION_DAYS") or "0"))
     ALLOWED_DAYS = [1, 7, 15, 30, 60]
 
     # Quem pode entrar: e-mails de um domínio (ALLOWED_EMAIL_DOMAINS=example.com)
