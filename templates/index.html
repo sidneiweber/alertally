@@ -12,9 +12,7 @@
           href="{{url_for('static', filename='images/favicon/alertally.svg')}}">
 
     <!-- Fontes do kit de marca Alertally -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}">
 
     <!-- Libs CSS -->
     <link href="{{url_for('static', filename='libs/prismjs/themes/prism-okaidia.css')}}" rel="stylesheet">
@@ -162,8 +160,10 @@
 <script src="{{url_for('static', filename='libs/prismjs/plugins/toolbar/prism-toolbar.min.js')}}"></script>
 <script
         src="{{url_for('static', filename='libs/prismjs/plugins/copy-to-clipboard/prism-copy-to-clipboard.min.js')}}"></script>
-<script type="module" src="https://md-block.verou.me/md-block.js"></script>
-<script src="https://unpkg.com/htmx.org@1.9.5"></script>
+<script src="{{ url_for('static', filename='libs/marked/marked.umd.js') }}"></script>
+<script src="{{ url_for('static', filename='libs/dompurify/purify.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/md-block.js') }}"></script>
+<script src="{{ url_for('static', filename='libs/htmx/htmx.min.js') }}"></script>
 
 <script>
     // Ícones do cabeçalho e da barra lateral

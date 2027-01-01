@@ -9,9 +9,7 @@
           href="{{url_for('static', filename='images/favicon/alertally.svg')}}">
 
     <!-- Fontes do kit de marca Alertally -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}">
 
 
     <!-- Theme CSS (Volt) + tema Alertally -->
@@ -355,7 +353,7 @@
 <!-- Scripts -->
 <script src="{{url_for('static', filename='libs/bootstrap/dist/js/bootstrap.bundle.min.js')}}"></script>
 <script src="{{url_for('static', filename='libs/feather-icons/dist/feather.min.js')}}"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='libs/chartjs/chart.umd.js') }}"></script>
 
 <script>
     // Textos traduzidos usados pelo JS
