@@ -18,11 +18,16 @@
     </div>
     <div class="row">
         {% for field, label in [('interval', _('Interval (seconds)')), ('timeout', _('Timeout (seconds)')),
-                                ('failure_threshold', _('Failures before alerting'))] %}
-        <div class="col-md-4 mb-3">
+                                ('failure_threshold', _('Failures before alerting')),
+                                ('certificate_days', _('Certificate warning (days)'))] %}
+        <div class="col-sm-6 mb-3">
             <label class="form-label" for="{{ field }}">{{ label }}</label>
             <input class="form-control" id="{{ field }}" name="{{ field }}" type="number" value="{{ form[field] }}"
-                   min="{{ limits[field][0] }}" max="{{ limits[field][1] }}" required>
+                   min="{{ limits[field][0] }}" max="{{ limits[field][1] }}" required
+                   {%- if field == 'certificate_days' %} aria-describedby="certificate-help"{% endif %}>
+            {% if field == 'certificate_days' %}
+            <p id="certificate-help" class="small text-muted mt-1 mb-0">{{ _('HTTPS only. Opens an alert this many days before the certificate expires. Use 0 to turn it off.') }}</p>
+            {% endif %}
         </div>
         {% endfor %}
     </div>

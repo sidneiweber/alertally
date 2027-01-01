@@ -22,6 +22,9 @@
         <div class="d-flex flex-wrap gap-2 mt-auto pt-2">
             {{ monitor_status(monitor) }}
             {% if monitor.day %}<span class="ops-status">{{ _('%(value)s in 24 h', value=uptime_percent(monitor.day)) }}</span>{% endif %}
+            {% if monitor.enabled and monitor.certificate and monitor.certificate.warning %}
+            <span class="ops-status ops-warning">{{ ngettext('Certificate: %(num)d day left', 'Certificate: %(num)d days left', monitor.certificate.days) }}</span>
+            {% endif %}
         </div>
     </li>
     {% endfor %}

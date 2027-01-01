@@ -1,14 +1,18 @@
 """Site monitors: the HTTP check and what its result does to the monitor and its alert."""
+import os
 import re
+import socket
+import ssl
 import time
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 import requests
 from pymongo import ReturnDocument
 
 from config import Config
 from utils.event_alerts import close_event, open_event
-from utils.helpers import db
+from utils.helpers import alerts, db
 
 monitors = db.monitors
 checks = db.monitor_checks
@@ -17,6 +21,8 @@ worker_state = db.monitor_worker
 USER_AGENT = 'Alertally-Monitor/1.0'
 MAX_REDIRECTS = 5
 WORKER_STALE_SECONDS = 60
+CERTIFICATE_DAYS = 14
+CERTIFICATE_CHECK_INTERVAL = timedelta(hours=1)
 STATUS_RANGE = re.compile(r'([1-5]\d\d)(?:-([1-5]\d\d))?')
 
 
@@ -42,6 +48,15 @@ def parse_statuses(text):
 def alert_key(monitor_id):
     # Webhook keys look like "<source>/<id>", and a source cannot contain ":".
     return f'monitor:{monitor_id}'
+
+
+def certificate_key(monitor_id):
+    return f'{alert_key(monitor_id)}:certificate'
+
+
+def certificate_days(monitor):
+    """Days before expiry to warn, or 0 when off. Monitors older than the option use the default."""
+    return monitor.get('certificate_days', CERTIFICATE_DAYS) if urlsplit(monitor['url']).scheme == 'https' else 0
 
 
 def run_check(monitor):
@@ -89,14 +104,36 @@ def describe(monitor, check):
     }[check['error']]
 
 
-def _alert_event(monitor, check, first_failed_at):
+def read_certificate_expiry(monitor):
+    """Return when the certificate of the monitored host expires, or None if it can't be read.
+
+    A certificate that is already invalid can't be read either: the HTTP check reports it.
+    """
+    parsed = urlsplit(monitor['url'])
+    # The same certificate authorities that requests uses in the HTTP check.
+    bundle = os.environ.get('REQUESTS_CA_BUNDLE') or requests.certs.where()
+    try:
+        context = ssl.create_default_context(cafile=bundle)
+        with socket.create_connection((parsed.hostname, parsed.port or 443), monitor['timeout']) as connection, \
+                context.wrap_socket(connection, server_hostname=parsed.hostname) as secure:
+            expires = ssl.cert_time_to_seconds(secure.getpeercert()['notAfter'])
+    except (OSError, ValueError, KeyError):
+        return None
+    return datetime.fromtimestamp(expires, tz=UTC)
+
+
+def _labels(monitor):
     labels = {'monitor': monitor['name'], 'url': monitor['url']}
     if monitor.get('service'):
         labels[Config.CATALOG_SERVICE_LABELS[0]] = monitor['service']
+    return labels
+
+
+def _alert_event(monitor, check, first_failed_at):
     return {
         'key': alert_key(monitor['_id']), 'source': 'monitor', 'name': f"{monitor['name']} is down",
         'severity': monitor['severity'], 'summary': describe(monitor, check), 'description': None,
-        'url': monitor['url'], 'runbook_url': None, 'labels': labels, 'starts_at': first_failed_at,
+        'url': monitor['url'], 'runbook_url': None, 'labels': _labels(monitor), 'starts_at': first_failed_at,
     }
 
 
@@ -146,6 +183,45 @@ def record_check(monitor, check, now):
     monitors.update_one(current, {'$set': changes})
     if not check['ok'] and not monitors.find_one({'_id': monitor['_id'], 'enabled': True}, {'_id': 1}):
         # Paused or deleted while the alert was being opened: nothing would close it later.
+        close_event(key, now, 'alert_closed')
+
+
+def certificate_due(monitor, check, now):
+    """The certificate is read at most once an hour, and only when the site answered."""
+    last = as_utc(monitor.get('certificate_checked_at'))
+    return bool(certificate_days(monitor)) and check['status_code'] is not None \
+        and (last is None or now - last >= CERTIFICATE_CHECK_INTERVAL)
+
+
+def record_certificate(monitor, expires_at, now):
+    """Store the expiry date and open or close the certificate alert."""
+    current = {'_id': monitor['_id'], 'enabled': True, 'revision': monitor['revision']}
+    if not monitors.find_one(current, {'_id': 1}):
+        return
+    changes = {'certificate_checked_at': now}
+    key = certificate_key(monitor['_id'])
+    opened = False
+    if expires_at is not None:
+        changes['certificate_expires_at'] = expires_at
+        left = expires_at - now
+        if left > timedelta(days=certificate_days(monitor)):
+            close_event(key, now)
+            changes['certificate_alerted_for'] = None
+        # Once per certificate: an alert that someone closed does not come back every hour.
+        elif as_utc(monitor.get('certificate_alerted_for')) != expires_at \
+                or alerts.find_one({'event_key': key, 'state': 'open'}, {'_id': 1}):
+            open_event({
+                'key': key, 'source': 'monitor', 'name': f"{monitor['name']}: certificate expires soon",
+                'severity': 'Warning', 'description': None, 'url': monitor['url'], 'runbook_url': None,
+                'summary': f"The TLS certificate expires on {expires_at:%Y-%m-%d %H:%M} UTC "
+                           f"({max(left.days, 0)} full days left)",
+                'labels': _labels(monitor), 'starts_at': None,
+            }, now)
+            changes['certificate_alerted_for'] = expires_at
+            opened = True
+    stored = monitors.update_one(current, {'$set': changes})
+    if opened and not stored.matched_count:
+        # Edited, paused or deleted meanwhile. After an edit, the next check opens it again if needed.
         close_event(key, now, 'alert_closed')
 
 

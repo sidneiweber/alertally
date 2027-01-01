@@ -16,7 +16,9 @@ load_dotenv()
 
 from pymongo.errors import PyMongoError  # noqa: E402
 
-from utils.monitors import beat, claim_due, record_check, run_check  # noqa: E402
+from utils.monitors import (  # noqa: E402
+    beat, certificate_due, claim_due, read_certificate_expiry, record_certificate, record_check, run_check,
+)
 
 CONCURRENCY = 20
 TICK_SECONDS = 1
@@ -28,6 +30,8 @@ def check_monitor(monitor):
     try:
         result = run_check(monitor)
         record_check(monitor, result, datetime.now(UTC))
+        if certificate_due(monitor, result, datetime.now(UTC)):
+            record_certificate(monitor, read_certificate_expiry(monitor), datetime.now(UTC))
         if not result['ok']:
             logger.info('Check failed: monitor=%s error=%s status=%s',
                         monitor['_id'], result['error'], result['status_code'])
