@@ -16,7 +16,7 @@ from pytz import timezone
 from config import Config
 from routes.auth import login_required
 from utils import sns
-from utils.alert_history import alert_event, store_alert
+from utils.alert_history import alert_event, incident_opened_at, store_alert
 from utils.enrichment import enrich_alerts
 from utils.helpers import alerts, alerts_dict, get_session_user
 from utils.maintenance import active_windows, window_for, window_rules
@@ -107,22 +107,6 @@ def _check_bearer(token, variable):
     return jsonify({'error': 'Unauthorized'}), 401
 
 
-def _incident_opened_at(incident_id, raw, now):
-    """Prefer the source's start time; keep legacy first-seen time as fallback."""
-    try:
-        if isinstance(raw, (int, float)):
-            return datetime.fromtimestamp(raw, tz=timezone('UTC'))
-        started = datetime.fromisoformat(raw.replace('Z', '+00:00'))
-        if started.tzinfo is not None:
-            return started
-    except (ValueError, TypeError, AttributeError, OverflowError, OSError):
-        pass
-    previous = alerts.find_one({'incident_id': incident_id}, {'opened_at': 1, 'update_at': 1})
-    if previous:
-        return previous.get('opened_at') or previous.get('update_at') or now
-    return now
-
-
 def _gcp_labels(incident, metric):
     """Merge resource, metric and policy labels; policy labels take precedence."""
     labels = {}
@@ -164,7 +148,7 @@ def parse_request():
         'update_at': datetime.now(tz=timezone(Config.TIMEZONE)),
     }
 
-    store_alert(incident_id, update_data, _incident_opened_at(
+    store_alert(incident_id, update_data, incident_opened_at(
         incident_id, incident.get('started_at'), update_data['update_at'],
     ))
 
@@ -298,7 +282,7 @@ def parse_alertmanager():
             'update_at': datetime.now(tz=timezone(Config.TIMEZONE)),
         }
 
-        result = store_alert(incident_id, update_data, _incident_opened_at(
+        result = store_alert(incident_id, update_data, incident_opened_at(
             incident_id, starts_at, update_data['update_at'],
         ))
         am_logger.debug('Alertmanager database result %s', json.dumps({
@@ -445,7 +429,7 @@ def parse_aws_sns():
         'starts_at': state_time,
         'update_at': now,
     }
-    store_alert(incident_id, update_data, _incident_opened_at(incident_id, state_time, now))
+    store_alert(incident_id, update_data, incident_opened_at(incident_id, state_time, now))
     current_app.logger.info(f'AWS incident {incident_id} opened')
     return jsonify({'incident': incident_id})
 

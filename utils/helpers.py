@@ -37,6 +37,10 @@ def create_indexes():
         db.maintenance_windows.create_index([("ends_at", 1), ("starts_at", 1)])
         alerts.create_index("maintenance_id", sparse=True)
         alerts.create_index([("event_key", 1), ("state", 1)], sparse=True)
+        db.monitors.create_index([("enabled", 1), ("next_check_at", 1)])
+        db.monitor_checks.create_index([("monitor_id", 1), ("at", -1)])
+        # Each check carries its own expiry date, so changing the retention needs no index change
+        db.monitor_checks.create_index("expires_at", expireAfterSeconds=0)
 
         logging.info("MongoDB indexes created successfully")
     except PyMongoError as e:

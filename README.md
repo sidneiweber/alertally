@@ -27,6 +27,7 @@ Spanish (see [docs/i18n.md](docs/i18n.md)).
 - **Incidents** (`/incidents`): create an incident from an alert, track ownership and confirmed impact, and follow the investigation timeline. See the [catalog and incident guide](docs/plans/2026-11-18-catalogo-e-incidentes-design.md).
 - **Alert context**: each alert shows its catalog service, owning team and runbook/dashboard links. A `runbook_url` annotation from Alertmanager takes precedence over the service's runbook.
 - **Maintenance windows** (`/maintenance`): admins schedule windows of up to 24 hours for catalog services, groups or label rules. Matching alerts are still stored, but move to a collapsed section of the alert list and leave the counter. Alerts that open during a window are left out of the reports unless you include them.
+- **Monitors** (`/monitors`): admins register sites to check periodically. A site that keeps failing opens an alert, which closes when the site recovers. See [docs/monitors.md](docs/monitors.md).
 - **Reports** (`/reports`): most frequent alerts and daily counts over the last 1, 7, 15, 30 or 60 days.
 - Access control by email domain, email list or admin list.
 
@@ -124,6 +125,7 @@ Everything comes from environment variables (the `.env` file). See
 | `CATALOG_SERVICE_LABELS` | No | Comma-separated alert labels that name a technical service in the catalog, in priority order (default `service`). The first label present in an alert wins. |
 | `CATALOG_AUTO_CREATE` | No | Create catalog services from that label automatically (default `true`). |
 | `MAINTENANCE_MAX_HOURS` | No | Longest maintenance window an admin can create, in hours (default `24`). |
+| `MONITOR_RETENTION_DAYS` | No | Days to keep the result of each site check (default `30`). |
 | `CATALOG_STALE_DAYS` | No | Days without alerts before a service is flagged as having no recent activity (default `30`). |
 | `FORCE_HTTPS` | No | Treat every request as HTTPS when TLS ends at a reverse proxy. Fixes the Google sign-in returning to `http://`. Also turns on `SESSION_COOKIE_SECURE` unless that is set (default `false`). |
 | `SESSION_COOKIE_SECURE` | No | `true` when served only over HTTPS (default: the value of `FORCE_HTTPS`). |
@@ -147,12 +149,14 @@ turns this off; use it only on a private network.
 
 ```
 app.py            # creates the Flask app, registers blueprints, CSRF and i18n
+monitor_worker.py # process that checks the sites in /monitors
 config.py         # configuration read from the environment
 docs/             # integration guides (Alertmanager, AWS) and i18n
 routes/
   alerts.py       # alert list, ACK, close and webhooks (/gcp, /alertmanager, /aws)
   events.py       # generic webhook (/events)
   auth.py         # Google sign-in and logout
+  monitors.py     # site monitors (/monitors)
   main.py         # home page, reports and language switch
 utils/            # Mongo access, session and i18n helpers
 templates/        # HTML pages (Jinja)

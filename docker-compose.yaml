@@ -16,6 +16,19 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Verifica os sites cadastrados em /monitors
+  monitor:
+    build: .
+    command: python monitor_worker.py
+    env_file:
+      - .env
+    environment:
+      - MONGO_URL=mongo
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
+
   mongo:
     image: mongo:8.0
     volumes:

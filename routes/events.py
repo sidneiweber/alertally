@@ -2,7 +2,6 @@
 
 Format and examples: docs/webhook.md
 """
-import hashlib
 import re
 from datetime import datetime
 
@@ -10,9 +9,8 @@ from flask import Blueprint, current_app, jsonify, request
 from pytz import timezone
 
 from config import Config
-from routes.alerts import _check_bearer, _http_url, _incident_opened_at, _normalize_severity
-from utils.alert_history import alert_event, store_alert
-from utils.helpers import alerts, alerts_dict
+from routes.alerts import _check_bearer, _http_url, _normalize_severity
+from utils.event_alerts import close_event, open_event
 
 events_bp = Blueprint('events', __name__)
 
@@ -111,51 +109,15 @@ def parse_event(event):
     }
 
 
-def _occurrence_id(key, started):
-    """One alert per occurrence: the same key firing again after it resolved opens a new one."""
-    digest = hashlib.sha256(key.encode()).hexdigest()[:20]
-    return f"ev-{digest}-{started.astimezone(timezone('UTC')).strftime('%Y%m%dT%H%M%S%f')}"
-
-
 def _open(event, now):
-    current = alerts.find_one({'event_key': event['key'], 'state': 'open'}, {'incident_id': 1})
-    if current:
-        incident_id = current['incident_id']
-    else:
-        incident_id = _occurrence_id(event['key'], event['starts_at'] or now)
-    severity = event['severity']
-    data = {
-        'source': event['source'],
-        'event_key': event['key'],
-        'name': event['name'],
-        'state': 'open',
-        'severity': severity,
-        'severity_number': alerts_dict[severity],
-        'summary': event['summary'] or 'No documentation',
-        'description': event['description'],
-        'url': event['url'],
-        'runbook_url': event['runbook_url'],
-        'threshold': 'Null',
-        'labels': event['labels'],
-        'update_at': now,
-    }
-    if event['starts_at']:
-        data['starts_at'] = event['starts_at'].isoformat()
-    store_alert(incident_id, data, _incident_opened_at(
-        incident_id, data.get('starts_at'), now,
-    ))
-    return {'id': event['key'], 'state': 'open', 'incident': incident_id}
+    return {'id': event['key'], 'state': 'open', 'incident': open_event(event, now)}
 
 
 def _close(event, now):
-    result = alerts.update_many(
-        {'event_key': event['key'], 'state': 'open'},
-        {'$set': {'state': 'closed', 'ends_at': now.isoformat(), 'update_at': now},
-         '$push': {'history': alert_event('alert_recovered', now)}},
-    )
-    if not result.modified_count:
+    closed = close_event(event['key'], now)
+    if not closed:
         current_app.logger.info(f'Event {event["key"]} resolved without an open alert')
-    return {'id': event['key'], 'state': 'closed', 'closed': result.modified_count}
+    return {'id': event['key'], 'state': 'closed', 'closed': closed}
 
 
 @events_bp.route('/events', methods=['POST'])

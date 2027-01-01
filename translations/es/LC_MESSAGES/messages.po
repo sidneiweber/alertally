@@ -951,3 +951,181 @@ msgstr "El %(pct)s se abrió fuera del horario laboral (lun–vie, 9h–18h)."
 #, python-format
 msgid "Peak: %(day)s at %(hour)sh."
 msgstr "Pico: %(day)s a las %(hour)sh."
+
+#, python-format
+msgid "%(value)s in 24 h"
+msgstr "%(value)s en 24 h"
+
+msgid "Alerts from this monitor"
+msgstr "Alertas de este monitor"
+
+msgid "Average response, 24 h"
+msgstr "Respuesta media, 24 h"
+
+msgid ""
+"Codes or ranges separated by commas, such as 200-299,401. Redirects are "
+"followed first."
+msgstr ""
+"Códigos o rangos separados por comas, como 200-299,401. Antes se siguen "
+"las redirecciones."
+
+msgid "Could not connect"
+msgstr "No se pudo conectar"
+
+msgid "Delete"
+msgstr "Eliminar"
+
+msgid "Delete this monitor and its check history?"
+msgstr "¿Eliminar este monitor y su historial de comprobaciones?"
+
+msgid "Down"
+msgstr "Caído"
+
+msgid "Edit monitor"
+msgstr "Editar monitor"
+
+msgid "Enter the expected status as codes or ranges, such as 200-299,401."
+msgstr "Indica el estado esperado como códigos o rangos, como 200-299,401."
+
+#, python-format
+msgid "Every %(interval)s · timeout %(timeout)s · expects HTTP %(status)s"
+msgstr "Cada %(interval)s · tiempo límite de %(timeout)s · espera HTTP %(status)s"
+
+msgid ""
+"Everyone who can sign in sees this URL. The site is requested from the "
+"Alertally server, so internal addresses also work."
+msgstr ""
+"Todas las personas con acceso ven esta URL. El sitio se consulta desde el"
+" servidor de Alertally, así que las direcciones internas también "
+"funcionan."
+
+msgid "Expected HTTP status"
+msgstr "Estado HTTP esperado"
+
+msgid "Failing"
+msgstr "Fallando"
+
+msgid "Failures before alerting"
+msgstr "Fallos antes de alertar"
+
+msgid "Interval (seconds)"
+msgstr "Intervalo (segundos)"
+
+msgid "Invalid response"
+msgstr "Respuesta no válida"
+
+msgid "Monitor deleted."
+msgstr "Monitor eliminado."
+
+msgid "Monitor paused."
+msgstr "Monitor en pausa."
+
+msgid "Monitor resumed."
+msgstr "Monitor reanudado."
+
+msgid "Monitors"
+msgstr "Monitores"
+
+msgid "Most recent checks, oldest first"
+msgstr "Comprobaciones más recientes, de la más antigua a la más nueva"
+
+msgid "New monitor"
+msgstr "Nuevo monitor"
+
+msgid "No checks yet."
+msgstr "Todavía no hay comprobaciones."
+
+msgid ""
+"No monitors yet. Add a site to check it periodically and open an alert "
+"when it fails."
+msgstr ""
+"Todavía no hay monitores. Añade un sitio para comprobarlo periódicamente "
+"y abrir una alerta cuando falle."
+
+msgid "No response in time"
+msgstr "Sin respuesta a tiempo"
+
+msgid "Pause"
+msgstr "Pausar"
+
+msgid "Paused"
+msgstr "En pausa"
+
+msgid "Recent checks"
+msgstr "Comprobaciones recientes"
+
+msgid "Resume"
+msgstr "Reanudar"
+
+msgid ""
+"Sent as the service label of the alert, which links it to the catalog and"
+" to maintenance windows."
+msgstr ""
+"Se envía como la etiqueta de servicio de la alerta, que la vincula al "
+"catálogo y a las ventanas de mantenimiento."
+
+msgid "Service (optional)"
+msgstr "Servicio (opcional)"
+
+msgid "Site monitor"
+msgstr "Monitor de sitios"
+
+msgid "TLS certificate error"
+msgstr "Error del certificado TLS"
+
+msgid "The URL cannot contain a user or password."
+msgstr "La URL no puede contener usuario ni contraseña."
+
+#, python-format
+msgid "The interval must be between %(low)d and %(high)d seconds."
+msgstr "El intervalo debe estar entre %(low)d y %(high)d segundos."
+
+msgid ""
+"The monitor worker is not running, so no site is being checked. Start the"
+" \"monitor\" service."
+msgstr ""
+"El verificador no está en ejecución, así que no se comprueba ningún "
+"sitio. Inicia el servicio \"monitor\"."
+
+#, python-format
+msgid "The number of failures must be between %(low)d and %(high)d."
+msgstr "El número de fallos debe estar entre %(low)d y %(high)d."
+
+msgid "The timeout cannot be longer than the interval."
+msgstr "El tiempo límite no puede superar el intervalo."
+
+#, python-format
+msgid "The timeout must be between %(low)d and %(high)d seconds."
+msgstr "El tiempo límite debe estar entre %(low)d y %(high)d segundos."
+
+msgid "Timeout (seconds)"
+msgstr "Tiempo límite (segundos)"
+
+msgid "Too many redirects"
+msgstr "Demasiadas redirecciones"
+
+#, python-format
+msgid "Unexpected status: HTTP %(code)d"
+msgstr "Estado inesperado: HTTP %(code)d"
+
+msgid "Up"
+msgstr "En línea"
+
+#, python-format
+msgid "Uptime, %(days)d days"
+msgstr "Disponibilidad, %(days)d días"
+
+msgid "Uptime, 24 h"
+msgstr "Disponibilidad, 24 h"
+
+msgid "Use up to 120 characters for the service."
+msgstr "Usa hasta 120 caracteres para el servicio."
+
+msgid "Waiting for check"
+msgstr "Esperando comprobación"
+
+#, python-format
+msgid "alert after %(num)d failure"
+msgid_plural "alert after %(num)d failures in a row"
+msgstr[0] "alerta tras %(num)d fallo"
+msgstr[1] "alerta tras %(num)d fallos seguidos"

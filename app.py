@@ -20,6 +20,7 @@ from routes.events import events_bp
 from routes.incidents import incidents_bp
 from routes.main import main_bp
 from routes.maintenance import maintenance_bp
+from routes.monitors import monitors_bp
 from utils.i18n import activate_humanize, init_i18n
 
 for handler in logging.root.handlers[:]:
@@ -105,6 +106,7 @@ app.register_blueprint(catalog_bp)
 app.register_blueprint(events_bp)
 app.register_blueprint(incidents_bp)
 app.register_blueprint(maintenance_bp)
+app.register_blueprint(monitors_bp)
 
 for webhook in ("parse_request", "parse_alertmanager", "parse_aws_sns"):
     csrf.exempt(f"routes.alerts.{webhook}")
