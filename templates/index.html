@@ -119,6 +119,12 @@
                 <span class="eyebrow">{{ _('refreshes every 5s') }}</span>
             </div>
 
+            <div id="stale-warning" class="alert alert-danger" role="alert" hidden>
+                <strong>{{ _('This list may be out of date.') }}</strong>
+                <span id="stale-since"></span>
+                <a href="/" class="alert-link">{{ _('Reload the page') }}</a>
+            </div>
+
             <div class="row">
                 <div class="col-xl-12 col-lg-12 col-md-12 col-sm-12 col-12">
                     <div class="table-responsive alerts-card">
@@ -222,9 +228,6 @@
 
     atualizarBadge();
     setInterval(atualizarBadge, 60000);
-
-    // Inicializar popovers quando a página carrega
-    initializePopovers();
 </script>
 
 <script>
@@ -253,6 +256,9 @@
         'error': _('Error!'),
         'requestError': _('Error processing request'),
         'connectionError': _('Connection error'),
+        'sessionError': _('Could not confirm your session. Reload the page and try again.'),
+        'lastUpdate': _('Last update: {time}.'),
+        'neverLoaded': _('The alerts could not be loaded.'),
         'ackBy': _('ACK by:'),
         'email': _('Email:'),
         'when': _('When:'),
@@ -274,12 +280,17 @@
 
         fetch(url, {
             method: 'POST',
+            redirect: 'manual',  // sessão expirada: não segue para o login do Google
             headers: {
                 'Content-Type': 'application/json',
                 'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content,
             },
         })
-        .then(response => response.json())
+        .then(response => {
+            // An expired session answers with a page (login or error), not JSON
+            const isJson = (response.headers.get('Content-Type') || '').includes('application/json');
+            return isJson ? response.json() : {error: response.status < 500 ? I18N.sessionError : I18N.requestError};
+        })
         .then(data => {
             if (data.success) {
                 // Atualizar a interface sem recarregar a página
@@ -384,6 +395,33 @@
         table.classList.toggle('show-maintenance');
         button.setAttribute('aria-expanded', table.classList.contains('show-maintenance'));
     }
+
+    // Aviso de lista desatualizada: duas atualizações seguidas com falha (erro do
+    // servidor, rede ou sessão expirada), ou nenhuma carga logo depois de abrir.
+    const staleWarning = document.getElementById('stale-warning');
+    let lastUpdate = null;
+    let failedUpdates = 0;
+
+    function showStale() {
+        document.getElementById('stale-since').textContent = lastUpdate
+            ? I18N.lastUpdate.replace('{time}', lastUpdate.toLocaleTimeString(document.documentElement.lang))
+            : I18N.neverLoaded;
+        staleWarning.hidden = false;
+    }
+
+    if (window.htmx) htmx.config.timeout = 15000;
+    setTimeout(() => { if (!lastUpdate) showStale(); }, 20000);
+
+    document.body.addEventListener('htmx:afterRequest', (event) => {
+        if (!event.detail.pathInfo.requestPath.startsWith('/alerts')) return;
+        if (event.detail.successful) {
+            lastUpdate = new Date();
+            failedUpdates = 0;
+            staleWarning.hidden = true;
+        } else if (++failedUpdates >= 2) {
+            showStale();
+        }
+    });
 
     document.body.addEventListener('htmx:afterSwap', (event) => {
         if (event.target.id === "alerts-tbody") {

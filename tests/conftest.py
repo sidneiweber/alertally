@@ -31,6 +31,7 @@ pymongo.MongoClient = mongomock.MongoClient
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app import app as flask_app  # noqa: E402
+from utils.aws_alarms import states as aws_states  # noqa: E402
 from utils.helpers import alerts as alerts_collection  # noqa: E402
 
 USER = {"name": "Ana", "email": "ana@example.com", "picture": None}
@@ -53,8 +54,10 @@ def client(app):
 @pytest.fixture
 def alerts():
     alerts_collection.delete_many({})
+    aws_states.delete_many({})
     yield alerts_collection
     alerts_collection.delete_many({})
+    aws_states.delete_many({})
 
 
 def login(client, user=USER):

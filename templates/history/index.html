@@ -1,0 +1,82 @@
+{% extends 'operations.html' %}
+{% from 'includes/source_icon.html' import source_icon %}
+{% set page_title = _('Alert history') %}
+{% macro select(name, label, options) %}
+<div>
+    <label class="form-label small" for="filter-{{ name }}">{{ label }}</label>
+    <select class="form-select" id="filter-{{ name }}" name="{{ name }}">
+        {% for value, text in options %}
+        <option value="{{ value }}"{% if value|string == filters[name]|string %} selected{% endif %}>{{ text }}</option>
+        {% endfor %}
+    </select>
+</div>
+{% endmacro %}
+{% block content %}
+<div class="page-head mb-4"><h1>{{ page_title }}</h1></div>
+<form class="ops-panel history-filters mb-3" method="get" action="{{ url_for('history.index') }}" role="search">
+    <div class="history-search">
+        <label class="form-label small" for="filter-q">{{ _('Search') }}</label>
+        <input class="form-control" id="filter-q" type="search" name="q" value="{{ filters.q }}" maxlength="200"
+               placeholder="{{ _('Name, summary or label=value') }}">
+    </div>
+    {% set ns = namespace(periods=[], severities=[('', _('All'))], sources=[('', _('All'))], services=[('', _('All'))]) %}
+    {% for days, text in periods %}{% set ns.periods = ns.periods + [(days, text or ngettext('Last %(num)d day', 'Last %(num)d days', days))] %}{% endfor %}
+    {% for severity in severities %}{% set ns.severities = ns.severities + [(severity, severity|severity_label)] %}{% endfor %}
+    {% for source in sources %}{% set ns.sources = ns.sources + [(source, source)] %}{% endfor %}
+    {% for service in services %}{% set ns.services = ns.services + [(service._id, service.name)] %}{% endfor %}
+    {{ select('days', _('Opened in'), ns.periods) }}
+    {{ select('state', _('State'), [('', _('All')), ('open', 'open'|state_label), ('closed', 'closed'|state_label)]) }}
+    {{ select('severity', _('Severity'), ns.severities) }}
+    {{ select('source', _('Source'), ns.sources) }}
+    {{ select('service', _('Service'), ns.services) }}
+    <div class="d-flex flex-wrap gap-2 align-self-end">
+        <button class="btn btn-primary" type="submit">{{ _('Filter') }}</button>
+        <a class="btn btn-outline-primary" href="{{ url_for('history.index') }}">{{ _('Clear') }}</a>
+    </div>
+</form>
+<section class="ops-panel">
+    <h2>{{ ngettext('%(num)d alert', '%(num)d alerts', total) }}</h2>
+    <ul class="ops-list list-unstyled mb-0">
+        {% for alert in alerts %}
+        <li>
+            <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
+                <span class="fw-bold">{{ source_icon(alert.source) }} {{ alert.name }}</span>
+                <span class="ops-status{% if alert.state == 'open' %} ops-warning{% endif %}">{{ alert.severity|severity_label }} · {{ alert.state|state_label }}</span>
+            </div>
+            <div class="small text-muted">
+                {{ _('Opened: %(time)s', time=alert.opened_at|operation_time) }}
+                {% if alert.closing %}
+                · {% if alert.closing.kind == 'alert_closed' and alert.closing.actor %}{{ _('Closed by %(name)s: %(time)s', name=alert.closing.actor, time=alert.closing.at|operation_time) }}
+                {%- elif alert.closing.kind == 'alert_recovered' %}{{ _('Recovered: %(time)s', time=alert.closing.at|operation_time) }}
+                {%- else %}{{ _('Closed: %(time)s', time=alert.closing.at|operation_time) }}{% endif %}
+                {% if alert.lasted is defined %}· {{ _('Duration: %(time)s', time=alert.lasted|duration) }}{% endif %}
+                {% endif %}
+                {% if alert.ack_by %}· {{ _('ACK by:') }} {{ alert.ack_by_name or alert.ack_by }}{% endif %}
+            </div>
+            <div class="small history-summary">{{ alert.summary }}</div>
+            <div class="small d-flex flex-wrap gap-2">
+                {% for service in alert.services %}
+                <a href="{{ url_for('catalog.detail', entry_id=service._id) }}">{{ service.name }}</a>
+                {% endfor %}
+                <a href="{{ url_for('incidents.create', alert_id=alert._id) }}">{{ _('Open or create incident') }}</a>
+            </div>
+            {% if alert.labels is mapping and alert.labels %}
+            <details class="small">
+                <summary>{{ _('Labels') }}</summary>
+                {% for key, value in alert.labels.items() %}<span class="label-kv"><b>{{ key }}</b>="{{ value }}"</span> {% endfor %}
+            </details>
+            {% endif %}
+        </li>
+        {% else %}
+        <li class="text-muted">{{ _('No alerts found.') }}</li>
+        {% endfor %}
+    </ul>
+</section>
+{% if pages > 1 %}
+<nav class="d-flex flex-wrap align-items-center gap-3 mt-3" aria-label="{{ _('Pages') }}">
+    {% if page > 1 %}<a class="btn btn-outline-primary" rel="prev" href="{{ url_for('history.index', page=page - 1, **active_filters) }}">{{ _('Previous') }}</a>{% endif %}
+    <span class="text-muted">{{ _('Page %(page)d of %(pages)d', page=page, pages=pages) }}</span>
+    {% if page < pages %}<a class="btn btn-outline-primary" rel="next" href="{{ url_for('history.index', page=page + 1, **active_filters) }}">{{ _('Next') }}</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

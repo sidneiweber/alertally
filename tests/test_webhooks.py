@@ -5,6 +5,7 @@ import json
 import pytest
 
 from config import Config
+from conftest import login
 
 
 def _basic(user, password):
@@ -209,6 +210,52 @@ def test_aws_alarm_then_ok(client, alerts):
     resp = client.post("/aws", **sns(alarm("OK", when="2026-11-01T10:05:00.000+0000")))
     assert resp.json["closed"] == 1
     assert alerts.find_one({"source": "aws"})["state"] == "closed"
+
+
+OK_TIME = "2026-11-01T10:05:00.000+0000"
+
+
+def test_aws_alarm_delivered_again_after_ok_stays_closed(client, alerts):
+    for message in (alarm("ALARM"), alarm("OK", when=OK_TIME), alarm("ALARM")):
+        assert client.post("/aws", **sns(message)).status_code == 200
+    assert [doc["state"] for doc in alerts.find()] == ["closed"]
+
+
+def test_aws_ok_delivered_before_its_alarm(client, alerts):
+    client.post("/aws", **sns(alarm("OK", when=OK_TIME)))
+    client.post("/aws", **sns(alarm("ALARM")))
+    doc = alerts.find_one()
+    assert doc["state"] == "closed"
+    assert [event["kind"] for event in doc["history"]] == ["alert_opened", "alert_recovered"]
+
+    client.post("/aws", **sns(alarm("ALARM", when="2026-11-01T11:00:00.000+0000")))
+    assert alerts.count_documents({"state": "open"}) == 1
+
+
+def test_aws_late_ok_does_not_close_a_newer_alarm(client, alerts):
+    client.post("/aws", **sns(alarm("ALARM")))
+    client.post("/aws", **sns(alarm("ALARM", when="2026-11-01T11:00:00.000+0000")))
+    client.post("/aws", **sns(alarm("OK", when=OK_TIME)))
+    assert alerts.find_one({"state": "open"})["starts_at"].startswith("2026-11-01T11")
+    assert alerts.count_documents({"state": "closed"}) == 1
+
+
+def test_reopened_alert_starts_without_ack(client, alerts):
+    login(client)
+    def send(status):
+        client.post("/alertmanager", json={"alerts": [{
+            "status": status, "fingerprint": "re", "startsAt": "2026-11-01T10:00:00Z",
+            "labels": {"alertname": "A"}}]})
+    send("firing")
+    incident_id = alerts.find_one()["incident_id"]
+    client.post(f"/ack/{incident_id}", json={})
+    send("firing")
+    assert alerts.find_one()["ack_by"]
+    send("resolved")
+    send("firing")
+    doc = alerts.find_one()
+    assert doc["state"] == "open" and not {"ack_by", "ack_by_name", "ack_at"} & set(doc)
+    assert "alert_acked" in [event["kind"] for event in doc["history"]]
 
 
 def test_aws_topic_allow_list(client, alerts, monkeypatch):
